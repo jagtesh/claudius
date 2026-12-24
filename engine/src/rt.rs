@@ -2,7 +2,7 @@
 use crate::{level::*, player::Player}; use bytemuck::*; use glam::*; use std::ffi::{c_char, c_void, CString};
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable)] pub struct UiV { pub p: [f32; 2], pub uv: [f32; 2], pub c: [f32; 4] }
 #[repr(C)] #[derive(Clone, Copy, Pod, Zeroable)] struct Uni { view: Mat4, clip: Mat4, vp: Mat4, vp0: Mat4, eye: Vec4, right: Vec4, up: Vec4, fwd: Vec4, eye0: Vec4, sun: Vec4, doors: [Vec4; 8], doors0: [Vec4; 8], feet: [Vec4; 2], jitter: Vec2, size: [u32; 2], outs: [u32; 2], t: f32, t0: f32, ev: f32, indoors: f32, haze: f32, sunvis: f32, fade: f32, step: f32, frame: u32, spp: u32, bounces: u32, debug: u32, reset: u32, ninst: u32, cache_on: u32, still: u32, pad: [u32; 2] }
-extern "C" {
+#[allow(improper_ctypes)] extern "C" {
     fn rt_new(dir: *const c_char, view: *mut c_void) -> *mut c_void; fn rt_font(r: *mut c_void, w: u32, h: u32, px: *const u8); fn rt_size(r: *mut c_void, w: u32, h: u32, s: f32); fn rt_back(r: *mut c_void, o: *mut f32);
     fn rt_draw(r: *mut c_void, u: *const Uni, bones: *const Mat4, ui: *const UiV, n: u32); fn rt_still(r: *mut c_void, u: *const Uni, bones: *const Mat4, ui: *const UiV, n: u32, px: *mut u8, ms: *mut f64, raw: i32); fn rt_linear(r: *mut c_void, px: *mut u8, raw: i32);
 }
@@ -19,8 +19,8 @@ impl Rt {
     pub fn new(level: &Level, view: *mut c_void) -> Rt { let d = CString::new(folder().to_str().unwrap()).unwrap(); let r = unsafe { rt_new(d.as_ptr(), view) }; Rt { r, level: level.clone(), u: Zeroable::zeroed(), w: 0, h: 0, n: 0, fast: 0., slow: 0., held: 0., stir: 0., seen: 0, back: [0.; 5], fixed_ev: None } }
     pub fn linear(&self, raw: bool) -> Vec<u8> { let mut v = vec![0; (self.w * self.h * 8) as usize]; unsafe { rt_linear(self.r, v.as_mut_ptr(), raw as i32) } v }
     pub fn font(&self, w: u32, h: u32, px: &[u8]) { unsafe { rt_font(self.r, w, h, px.as_ptr()) } }
-    /// the picture goes blank-minded after a jump: nothing from the last frame is reused
-    pub fn cut(&mut self) { self.n = 0; self.seen = 0 }
+
+
     fn halton(mut i: u32, b: u32) -> f32 { let (mut f, mut r) = (1., 0.); while i > 0 { f /= b as f32; r += f * (i % b) as f32; i /= b } r }
     fn prepare(&mut self, w: u32, h: u32, c: &Cam, p: &Player, t: f32, dt: f32, l: &Look) {
         unsafe { rt_size(self.r, w, h, l.scale); rt_back(self.r, self.back.as_mut_ptr()) } if (w, h) != (self.w, self.h) { self.n = 0; self.w = w; self.h = h } let o = self.u; let first = self.n == 0; let r = c.fwd.cross(c.up).normalize(); let up = r.cross(c.fwd);
