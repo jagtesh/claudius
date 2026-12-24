@@ -27,7 +27,7 @@ impl Player {
     pub fn new(w: &World) -> Player {
         let l = &w.l; let joint = |n: &str| Vec3::from(*l.joints.get(n).unwrap_or_else(|| &MAN.iter().find(|m| m.0 == n).unwrap().1));
         let leg = |s: &str| { let (hip, knee, ankle, ball) = (joint(&format!("{s}_hip")), joint(&format!("{s}_lowleg")), joint(&format!("{s}_foot")), joint(&format!("{s}_ball"))); let (a, b) = (knee - hip, ankle - knee); Leg { hip, knee, ankle, ball, l1: a.yz().length(), l2: b.yz().length(), a1: a.y.atan2(-a.z), a2: b.y.atan2(-b.z) } };
-        let pos = vec2(l.start.at[0], l.start.at[1]); let yaw = l.start.facing.to_radians(); let sitting = l.start.seat.is_some(); let pos = if sitting { pos } else { w.push(pos, l.player.radius) };
+        let pos = vec2(l.start.at[0], l.start.at[1]); let yaw = l.start.facing.to_radians(); let sitting = l.start.seat.is_some(); let pos = if sitting { pos } else { w.push(if w.clear(pos) < 0.05 { w.stand } else { pos }, l.player.radius) };
         Player { pos, yaw, pitch: l.start.pitch.to_radians(), vel: Vec2::ZERO, z: w.ground(pos), sit: sitting as i32 as f32, sitting, seat: l.start.seat.unwrap_or(0), doors: l.doors.iter().map(Door::of).collect(), body: l.player.clone(), seats: l.seats.iter().map(|s| (s.at.into(), s.facing.to_radians())).collect(), body_yaw: yaw, phase: 0., amp: 0., last: 0, legs: [leg("l"), leg("r")], feet: [Vec3::ZERO; 2], bones: [Mat4::IDENTITY; 11], arms: [joint("l_uparm_twist0_proc"), joint("r_uparm_twist0_proc")], t: 0., from: pos }
     }
     /// what the use key would do here

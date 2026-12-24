@@ -1,6 +1,6 @@
 //! The level and its walking map: "where can I walk", "how high is the ground", "how does it sound".
 use crate::level::*; use glam::*;
-pub struct World { pub l: Level, walk: Vec<f32>, sound: Vec<u8>, height: Vec<f32>, w: usize, h: usize, wo: Vec2, cell: f32 }
+pub struct World { pub l: Level, /** the nearest place to the start where one can stand */ pub stand: Vec2, walk: Vec<f32>, sound: Vec<u8>, height: Vec<f32>, w: usize, h: usize, wo: Vec2, cell: f32 }
 fn edt(f: &mut [f32], n: usize, stride: usize, at: usize) { // squared distance transform along one line
     let g: Vec<f32> = (0..n).map(|i| f[at + i * stride]).collect(); let (mut v, mut z, mut k) = (vec![0usize; n], vec![0f32; n + 1], 0); z[0] = f32::MIN; z[1] = f32::MAX;
     for q in 1..n { loop { let p = v[k]; let s = ((g[q] + (q * q) as f32) - (g[p] + (p * p) as f32)) / (2 * (q - p)) as f32; if s <= z[k] && k > 0 { k -= 1; continue } k += 1; v[k] = q; z[k] = s; z[k + 1] = f32::MAX; break } }
@@ -9,10 +9,10 @@ fn edt(f: &mut [f32], n: usize, stride: usize, at: usize) { // squared distance 
 impl World {
     pub fn load() -> World {
         let b = std::fs::read(folder().join("walk.bin")).unwrap_or_else(|e| { eprintln!("walk.bin: {e}"); std::process::exit(1) }); let k = u32::from_le_bytes(b[..4].try_into().unwrap()) as usize; let q: serde_json::Value = serde_json::from_slice(&b[4..4 + k]).unwrap(); let f = |s: &str| q[s].as_f64().unwrap() as f32; let (w, h) = (f("w") as usize, f("h") as usize); let n = w * h; let b = &b[4 + k..];
-        World::new(Level::load(), w, h, f("cell"), vec2(f("x0"), f("y0")), &b[..n], b[n..2 * n].to_vec(), b[2 * n..6 * n].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect())
+        let l = Level::load(); let s = &q["start"]; let stand = vec2(s[0].as_f64().unwrap() as f32, s[1].as_f64().unwrap() as f32); let mut o = World::new(l, w, h, f("cell"), vec2(f("x0"), f("y0")), &b[..n], b[n..2 * n].to_vec(), b[2 * n..6 * n].chunks_exact(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect()); o.stand = stand; o
     }
     pub fn new(l: Level, w: usize, h: usize, cell: f32, wo: Vec2, blocked: &[u8], sound: Vec<u8>, height: Vec<f32>) -> World {
-        let mut walk: Vec<f32> = blocked.iter().map(|&b| if b > 0 { 0. } else { 1e7 }).collect(); for x in 0..w { edt(&mut walk, h, w, x) } for y in 0..h { edt(&mut walk, w, 1, y * w) } for v in &mut walk { *v = v.sqrt() * cell } World { l, walk, sound, height, w, h, wo, cell }
+        let mut walk: Vec<f32> = blocked.iter().map(|&b| if b > 0 { 0. } else { 1e7 }).collect(); for x in 0..w { edt(&mut walk, h, w, x) } for y in 0..h { edt(&mut walk, w, 1, y * w) } for v in &mut walk { *v = v.sqrt() * cell } World { stand: vec2(l.start.at[0], l.start.at[1]), l, walk, sound, height, w, h, wo, cell }
     }
     fn at(&self, f: &[f32], p: Vec2) -> f32 {
         let q = ((p - self.wo) / self.cell - 0.5).clamp(Vec2::ZERO, vec2(self.w as f32 - 1.01, self.h as f32 - 1.01)); let (x, y) = (q.x as usize, q.y as usize); let (a, b) = (q.x.fract(), q.y.fract()); let g = |x: usize, y: usize| f[y * self.w + x];
