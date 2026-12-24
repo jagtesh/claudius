@@ -1,0 +1,11 @@
+target/
+dist/
+build/
+# made by the pipeline from the Blender scene
+/assets/*
+!/assets/font.ttf
+!/assets/font-OFL.txt
+shaders/materials.h
+__pycache__/
+*.pyc
+.DS_Store

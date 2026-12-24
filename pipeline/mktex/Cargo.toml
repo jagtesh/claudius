@@ -1,0 +1,9 @@
+[package]
+name = "mktex"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+exr = "1"
+intel_tex_2 = "0.5"
+half = "2"
+rayon = "1"
