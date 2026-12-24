@@ -1,45 +1,68 @@
-# Backyard
+# Blender scene in, walkable game out
 
-Walk around the house and garden from [Backyard POV](https://github.com/RezAIT00/agent-demos/tree/main/prompts/backyard-pov), a one-minute film made in Blender. A native game in Rust and wgpu.
+Give it a Blender scene, or a Python script that builds one, and one short text file. You get a native Mac game with real ray-traced light, in which people can walk around.
 
-    ./run.sh          build and play
-    ./bundle.sh       make dist/Backyard.app, which runs on other Macs with Apple chips
+    ./make                     list the games and the steps
+    ./make pavilion play       build what has changed, then play
+    ./make pavilion app        dist/Pavilion.app, runs on other Macs
+    ./make pavilion compare    every view rendered by Cycles and by the engine, with the difference in numbers
 
-You start in the armchair. Press W to get up.
+Two games are here:
 
-| Key | |
-|---|---|
-| WASD, mouse | walk, look |
-| Shift | run |
-| E or click | open or close the door, sit down, get up |
-| F | full screen |
-| Esc | pause. In the pause screen, Q changes the graphics quality |
-| F3 | frame rate and position |
+| | Scene | Built from nothing in |
+|---|---|---|
+| `games/pavilion` | a 100-line Python script, start here | about 15 s |
+| `games/backyard` | the one-minute film [Backyard POV](https://github.com/RezAIT00/agent-demos/tree/main/prompts/backyard-pov), 1 GB of Blender files (not in this repository, see its [README](games/backyard/README.md)) | about 80 s |
+
+## Make your own
+
+1. Create `games/NAME/` with your `scene.blend`, or a `scene.py` that builds the scene.
+2. Write `games/NAME/game.toml`. This is enough to walk around:
+
+       title = "My place"
+       [scene]
+       blend = "scene.blend"
+       [start]
+       at = [0, 0]
+
+3. Run `./make NAME play`.
+
+Doors, seats, rooms, wind, sounds and tests are a few lines each: see [docs/GAME.md](docs/GAME.md).
+
+You need a Mac with Apple silicon and macOS 26, [Blender](https://www.blender.org) 5.2, Rust, and Xcode with its Metal tools (`xcodebuild -downloadComponent MetalToolchain`). If Blender is not in Applications: `export BLENDER=/path/to/Blender.app`.
 
 ## How it works
 
-The film's own scene was reduced and its light baked once with Cycles, so the game shows path-traced light without computing it.
+    scene.blend / scene.py ──┐
+                             ├─> plain arrays, shader graphs, sky ──> package ──> engine
+    game.toml ───────────────┘        (Blender's last job)          (any engine)  (Rust, Metal)
 
-| Part | Method |
-|---|---|
-| Rooms, furniture, house, yard | the film's meshes, reduced where it does not show, HDR light and colour in texture atlases (BC6H) |
-| Leaves, shrubs, small things | light per vertex, one colour for each side of a leaf |
-| Lawn | the film's 26,749 grass clumps in three levels of detail |
-| Floor, patio, soil | rendered straight from above. The floor has two versions, door open and door closed, and a live reflection |
-| Trees past the fence | one picture per tree. Everything further away is a panorama |
-| His legs | the film's trousers and shoes on a small live walk rig, with his shadow and pressed grass |
-| Exposure | adapts between room and garden, over the film's range |
-| Sound | made in code. The film's recordings are licensed for the film only |
+| Step | Input | Output |
+|---|---|---|
+| `export`, `sky` | the scene, inside Blender | every mesh, copy, strand and shader graph as plain data; the sky and its sun |
+| `shaders` | shader graphs | the same materials as Metal code |
+| `textures`, `pack` | pictures, arrays | compressed files that load in a second |
+| `level` | game.toml | level.json |
+| `walk` | the shapes alone | where one can walk, how high the ground is, how steps sound. Look at `build/NAME/walk.png` |
+| `compile` | | shaders of this game, and the engine |
+| `check` | `[[check]]` | a simulated player takes the walk you described |
+
+A step runs only when something it depends on has changed. No step simplifies the scene: the engine traces the original meshes.
+
+The engine knows nothing about any one game. To use another engine, for example one for the web, read the package: [docs/PACKAGE.md](docs/PACKAGE.md).
+
+## Limits
+
+- Light comes from one sun, the sky and glowing surfaces. Lamps are reported and ignored.
+- One walkable level at each spot: no bridges to walk both over and under, no upper floors.
+- Not translated: volumes and the Refraction shader.
+- The character is one particular body rig (MHR). Without one you are a camera whose feet still press down the grass.
+- Mac only.
 
 ## Files
 
-- `src/`: `player.rs` walking, door, chair and legs. `gfx.rs`, `scene.wgsl`, `post.wgsl` the picture. `audio.rs` the sound. `world.rs` loading and collision.
-- `assets/`: what the game loads.
-- `pipeline/`: how the assets are made from the Blender scene. `prep.py`, then `bake.py`, `views.py` and `body.py` in Blender 5.2, then `pack.py` and `textures.sh`.
+- `make`, `pipeline/`: the steps above. `pipeline/game.py` checks game.toml.
+- `engine/`: the game program. `player.rs` walking, doors, legs. `level.rs` level.json. `world.rs` the walk map. `rt.rs`, `rt.mm`, `shaders/` the light. `shot.rs` pictures and tests without a window. `audio.rs` the sound, all of it made in code.
+- `cargo test --release` tests the engine alone.
 
-`cargo test --release` walks a simulated player from the chair to the fence and back.
-`backyard --shot out.png X Y YAW PITCH DOOR` saves one picture without opening a window.
-
-## Credits
-
-Scene and film by the Backyard POV project. It contains free models, scans and pictures by other people, listed in [CREDITS.md](CREDITS.md). Keep that file with the game if you share it. Font: Figtree (OFL).
+Font: Figtree (OFL).

@@ -1,6 +1,5 @@
 # The smallest useful example: a scene made by a script, with everything that can be read from the scene left out here.
 title = "Pavilion"
-hello = "Two doors, a ramp and some wind"
 
 [scene]
 script = "scene.py"
