@@ -1,4 +1,4 @@
-//! Pictures -> one file of BC-compressed textures with mip levels. usage: texpack scene.json sky.exr OUT_DIR
+//! Pictures of a scene -> one file of BC-compressed textures with mip levels. usage: texpack scene.json sky.exr OUT_DIR
 use image::*; use intel_tex_2 as it; use rayon::prelude::*; use std::{io::Write, sync::Mutex};
 fn lin(x: f32) -> f32 { if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) } } fn enc(x: f32) -> f32 { let x = x.max(0.); if x <= 0.0031308 { x * 12.92 } else { 1.055 * x.powf(1. / 2.4) - 0.055 } }
 fn single(p: &str) -> Option<DynamicImage> { // one-channel EXR

@@ -1,11 +1,9 @@
 target/
 dist/
+# everything the pipeline makes
 build/
-# made by the pipeline from the Blender scene
-/assets/*
-!/assets/font.ttf
-!/assets/font-OFL.txt
-shaders/materials.h
+# the Blender scene of a game is downloaded, see games/*/README.md
+games/*/scene/
 __pycache__/
 *.pyc
 .DS_Store

@@ -1,9 +1,10 @@
-"""Film scene -> plain arrays: every evaluated mesh once, every instance, every shader graph, every picture's path. Nothing is simplified.
-usage: blender -b backyard-pov.blend --python export.py   (RT_OUT = output folder)"""
+"""Blender scene -> plain arrays: every evaluated mesh once, every instance, every shader graph, every picture's path. Nothing is simplified.
+Runs inside Blender with the scene open; GAME = folder of the game. Started by ./make GAME export"""
 import bpy, json, os, sys, time, re, collections, numpy as np, math
-OUT = os.environ['RT_OUT']; os.makedirs(OUT, exist_ok=True); T0 = time.time(); FRAME = int(os.environ.get('RT_FRAME', 1200))
+sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import game
+G = game.current(); OUT = game.folders(G)[1]; T0 = time.time(); [os.remove(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.startswith('curves_')]
 def log(*a): print('##', round(time.time()-T0), *a, flush=True)
-sc = bpy.context.scene
+sc = bpy.context.scene; FRAME = G['scene']['frame'] if G['scene']['frame'] is not None else sc.frame_current
 for o in bpy.data.objects:                       # what the final render uses, not the viewport
     for m in o.modifiers:
         m.show_viewport = m.show_render
@@ -109,7 +110,7 @@ def uses_island(m):
             if n.type == 'NEW_GEOMETRY' and n.outputs['Random Per Island'].is_linked: return True
             if n.type == 'GROUP' and n.node_tree: st.append(n.node_tree)
     return False
-SKIP = re.compile(r'^(BODY_|LIFE_(?!motes|pollen|speck))|^LIGHT')
+SKIP, KEEP = re.compile(G['scene']['skip']), re.compile(G['scene']['keep']); DOORS = [re.compile(d['parts']) for d in G['door']]
 # instancer attributes (tint, age, glow), matched by order and checked by place
 IA = {}
 for o in sc.objects:
@@ -124,16 +125,17 @@ for o in sc.objects:
                 if w: v = np.empty(n*w, np.float32 if a.data_type != 'INT' else np.int32); a.data.foreach_get(k, v); v = v.astype(np.float32).reshape(n, w); f = np.ones((n, 4), np.float32); f[:, :3] = v if w == 1 else 0; f[:, :min(w, 4)] = v; at[a.name] = f
         if at: IA[o.name] = (dict((tuple(np.round(t[12:15], 3)), i) for i, t in enumerate(m)), at); log('instancer', o.name, n, list(at))
 inst = []; ext = []; ex_names = []; miss = 0; counts = collections.Counter()
-def pivot(o):
+def pivot(o):          # part of which door? its own name or that of anything it hangs on
     while o:
-        if o.name.startswith('DOOR_PIVOT_leaf'): return 1
+        for k, d in enumerate(DOORS):
+            if d.search(o.name): return k+1
         o = o.parent
     return 0
 for i in dg.object_instances:
     o = i.object; oo = o.original; par = i.parent.original if i.is_instance and i.parent else None
     if o.type != 'MESH' or not (i.show_self or i.is_instance): continue
     root = par or oo
-    if SKIP.search(root.name) or SKIP.search(oo.name) and not oo.name.startswith('LIFE_speck'): continue
+    if any(SKIP.search(q) and not KEEP.search(q) for q in (root.name, oo.name)): continue
     if root.hide_render or (not par and oo.hide_render): continue
     me = o.data; k = me.as_pointer(); mk = (k, tuple(s.material.name_full if s.material else '' for s in o.material_slots))
     if mk not in mesh_id:
@@ -156,8 +158,10 @@ for i in dg.object_instances:
     inst.append([mesh_id[mk]]+[M[r][c] for r in range(3) for c in range(4)]+list(oo.color)+[rid/4294967295.]+x+[vis, pivot(oo) or pivot(root)]); ext.append(root.name if par else oo.name)
 log('instances', len(inst), 'meshes', len(meshes), 'unmatched', miss, dict(counts), 'MB', pos >> 20)
 # ---------------------------------------------------------------- hair-like things: rug pile and fringes, as thin 3-sided strands
+curves = []
 for o in sc.objects:
     if o.type == 'CURVES' and not o.hide_render:
+        curves.append(o.name)
         e = o.evaluated_get(dg); d = e.data; n = len(d.points); nc = len(d.curves); p = np.empty(n*3, np.float32); d.position_data.foreach_get('vector', p); p = p.reshape(-1, 3); off = np.empty(nc+1, np.int32); d.curve_offset_data.foreach_get('value', off); r = d.attributes.get('radius'); rad = np.full(n, .0005, np.float32)
         if r: r.data.foreach_get('value', rad)
         ats = {}
@@ -166,7 +170,7 @@ for o in sc.objects:
                 w, k = dict(FLOAT=(1, 'value'), FLOAT_VECTOR=(3, 'vector'), FLOAT_COLOR=(4, 'color'), BYTE_COLOR=(4, 'color'), FLOAT2=(2, 'vector')).get(a.data_type, (0, 0))
                 if w: v = np.empty(len(a.data)*w, np.float32); a.data.foreach_get(k, v); ats[a.name] = (a.domain, v.reshape(-1, w))
         np.savez(OUT+f'/curves_{o.name}.npz', p=p, off=off, rad=rad, m=np.array(o.matrix_world), mat=np.array([material(s.material) for s in o.material_slots] or [material_none()]), **{'a_'+k: v[1] for k, v in ats.items()}, **{'d_'+k: np.array(v[0]) for k, v in ats.items()}); log('curves', o.name, nc, n, float(rad.mean()), {k: v[0] for k, v in ats.items()}, [a.name for a in d.attributes])
-# ---------------------------------------------------------------- the man, standing, with bone weights merged to 11 simple bones
+# ---------------------------------------------------------------- the character, standing, with the weights of its rig merged to 11 simple bones
 B = ['pelvis', 'thigh_l', 'shin_l', 'foot_l', 'thigh_r', 'shin_r', 'foot_r', 'toe_l', 'toe_r', 'arm_l', 'arm_r']
 def bone(n):
     s, q = n[:2], n[2:]
@@ -178,13 +182,13 @@ def bone(n):
         if q.startswith('ball'): return B.index('toe_'+k)
         if re.match('uparm|lowarm|wrist|hand|thumb|index|middle|ring|pinky|elbow', q): return B.index('arm_'+k)
     return 0
-body = []; bn = ['BODY_jeans', 'BODY_shoe_l', 'BODY_shoe_r', 'BODY_sock', 'BODY_torso', 'BODY_core', 'BODY_head', 'BODY_hairshell', 'BODY_sleeves', 'BODY_hand_l', 'BODY_hand_r']
-rig = bpy.data.objects['BODY_rig']
+body = []; C = G['character']; bn = C.get('legs', [])+C.get('upper', [])+C.get('hidden', []); joints = {}
+rig = bpy.data.objects[C['rig']] if C else None
 for n in bn:
     o = bpy.data.objects[n]; o.hide_viewport = False; o.hide_render = False
     for m in o.modifiers:
         if m.type == 'SUBSURF': m.levels = 1
-sc.frame_set(610); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); allg = set()
+sc.frame_set(C.get('frame', FRAME)); dg = bpy.context.evaluated_depsgraph_get(); dg.update(); allg = set()
 for n in bn:
     o = bpy.data.objects[n]; e = o.evaluated_get(dg); gi = {g.index: bone(g.name) for g in o.vertex_groups}; allg |= {g.name for g in o.vertex_groups if bone(g.name) == 0}
     me = bpy.data.meshes.new_from_object(e, preserve_all_data_layers=True, depsgraph=dg); W = np.zeros((len(me.vertices), len(B)), np.float32)
@@ -195,10 +199,20 @@ for n in bn:
         a = me.attributes.new(f'#w{b//4}', 'FLOAT_COLOR', 'POINT'); f = np.zeros((len(me.vertices), 4), np.float32); q = W[:, b:b+4]; f[:, :q.shape[1]] = q; a.data.foreach_set('color', f.ravel()); NEED.add(f'#w{b//4}')
     for s_ in o.material_slots:
         if s_.material: ISL.setdefault(material(s_.material), uses_island(s_.material.original))
-    k = export_mesh(e, me, n); body.append(dict(mesh=k, name=n, m=[list(r) for r in e.matrix_world], legs=n in ('BODY_jeans', 'BODY_shoe_l', 'BODY_shoe_r', 'BODY_sock')))
-joints = {b.name: list((rig.evaluated_get(dg).matrix_world @ b.matrix).translation) for b in rig.evaluated_get(dg).pose.bones}; log('body', [(meshes[b['mesh']]['name'], meshes[b['mesh']]['nt'], np.round(meshes[b['mesh']]['bb'], 2).tolist()) for b in body], 'on pelvis:', sorted(allg)[:60])
+    k = export_mesh(e, me, n); body.append(dict(mesh=k, name=n, m=[list(r) for r in e.matrix_world], legs=n in C['legs'], hidden=n in C.get('hidden', []), smooth=n in C.get('smooth', [])))
+if C: joints = {b.name: list((rig.evaluated_get(dg).matrix_world @ b.matrix).translation) for b in rig.evaluated_get(dg).pose.bones}; log('body', [(meshes[b['mesh']]['name'], meshes[b['mesh']]['nt'], np.round(meshes[b['mesh']]['bb'], 2).tolist()) for b in body], 'on pelvis:', sorted(allg)[:60])
 while any(v is None for v in groups.values()):
     for k in [k for k, v in groups.items() if v is None]: groups[k] = graph(next(g for g in bpy.data.node_groups if g.name_full == k))
 np.array(inst, np.float32).tofile(OUT+'/inst.bin'); blob.close()
-cam = sc.camera.evaluated_get(dg)
-json.dump(dict(body=body, joints=joints, meshes=meshes, inst_names=ext, inst_w=len(inst[0]), mats=mats, groups=groups, images=sorted(images.values(), key=lambda x: x['id']), sun=dict(dir=list(bpy.data.objects['LIGHT_sun'].matrix_world.to_3x3().col[2]), e=60., col=[1., .905, .77], angle=.0093026)), open(OUT+'/scene.json', 'w')); log('images', len(images), 'materials', len(mats), 'groups', len(groups))
+# ---------------------------------------------------------------- light: one sun, the sky, openings of rooms
+sc.frame_set(FRAME); dg = bpy.context.evaluated_depsgraph_get(); lamps = [o for o in sc.objects if o.type == 'LIGHT' and not o.hide_render]
+suns = [o for o in lamps if o.data.type == 'SUN' and G['scene']['sun'] in (None, o.name)]; portals = [o for o in lamps if o.data.type == 'AREA' and o.data.cycles.is_portal]
+if len(suns) > 1: print('!! more than one sun, taking', suns[0].name, '- choose with [scene] sun = "name"')
+for o in lamps:
+    if o not in suns[:1] and o not in portals: print('!! the engine has no lamps yet:', o.name, 'gives no light. Glowing surfaces do.')
+sun = None
+if suns: e = suns[0].evaluated_get(dg); sun = dict(dir=list(e.matrix_world.to_3x3().col[2].normalized()), e=e.data.energy*2**getattr(e.data, 'exposure', 0), col=list(e.data.color), angle=max(e.data.angle, .001))
+openings = []
+for o in portals: M = o.evaluated_get(dg).matrix_world; d = o.data; r = M.to_3x3(); openings.append(dict(center=list(M.translation), normal=list(r.col[2].normalized()), u=list(r.col[0]*d.size/2), v=list(r.col[1]*(d.size_y if d.shape in ('RECTANGLE', 'ELLIPSE') else d.size)/2)))
+cam = sc.camera.evaluated_get(dg).matrix_world if sc.camera else None
+json.dump(dict(curves=curves, body=body, joints=joints, meshes=meshes, inst_names=ext, inst_w=28, mats=mats, groups=groups, images=sorted(images.values(), key=lambda x: x['id']), sun=sun, openings=openings, camera=cam and dict(at=list(cam.translation), forward=[-x for x in cam.to_3x3().col[2]])), open(OUT+'/scene.json', 'w')); log('images', len(images), 'materials', len(mats), 'groups', len(groups), 'sun', sun, 'openings', len(openings))

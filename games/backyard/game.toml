@@ -1,0 +1,195 @@
+# Everything the engine and the pipeline need to know about this one game.
+# Every key is explained in docs/GAME.md. Metres, degrees, Z up, as in Blender. Names are regular expressions.
+title = "Backyard"
+id = "game.backyard"
+hello = "Click to walk around"
+
+[scene]
+blend = "scene/backyard-pov.blend"
+frame = 1200                                          # the day at this frame of the film is exported
+skip = '^(BODY_|LIFE_(?!motes|pollen|speck))|^LIGHT'  # the man is exported as a character, the birds and insects are flown by the film
+world_set = { "Background.001.Strength" = 0, "Mix Shader.Fac" = 0 }  # the sky without the sun's disc: the engine draws the sun
+
+[start]
+seat = "armchair"
+pitch = -24
+
+[[seat]]
+name = "armchair"
+at = [-1.75, -4.15]
+facing = 8
+
+[[door]]
+name = "door"
+parts = '^DOOR_PIVOT_leaf'
+hinge = [0.4575, -0.1665]
+closed = 180          # where the leaf points, seen from above, 0 = +X
+open = 97.2           # how far it turns, + = anticlockwise
+posed = 97.204        # how far it is open in the exported frame
+width = 0.9
+
+[[room]]
+min = [-3.7, -8.4, -1]
+max = [4.5, -0.02, 2.6]
+exposure = -3.9       # usual brightness here, log2; the eyes adapt around it
+air = 0.021           # dust
+glow = [0.05, 0.045, 0.036]     # first guess of the light, until rays have found it
+white = [1.33, 0.945, 0.57]     # the colour the eyes take for white in here
+
+[outside]
+exposure = 0.3
+air = 0.0016
+glow = [1.1, 1.2, 1.4]
+
+[[opening]]           # where daylight comes in; without any, Blender's light portals are taken
+center = [0, -0.005, 1.015]
+half = [0.455, 1.015]
+[[opening]]
+center = [3.05, -0.005, 1.565]
+half = [0.6, 0.485]
+[[opening]]
+center = [-2.3, -0.005, 1.335]
+half = [0.85, 0.715]
+
+[wind]
+direction = [0.94, -0.34]
+[[moves]]             # first match counts
+match = '^LAWN_(?!soil)'
+as = "grass"
+[[moves]]
+match = '^TREES_(hero_leaves|hero_near|hero_shoots|birch_shoots)'
+as = "leaf"
+[[moves]]
+match = '^PLANTS_(?!bed|plant|pot|mulch|label|TREES|trowel|box)'
+as = "plant"
+[[moves]]
+match = '^LIFE_'
+as = "float"
+[[moves]]
+match = '^HORIZON_.*(spruce|locust|oak|maple|birch|young|pear_|plum|snag)'
+as = "tree"
+
+[materials]
+layered = '^(SHELL_screen|PROPS_ring_stain|HORIZON_stain)( |$)'   # thin see-through layers, drawn without noise
+
+[strands]
+thickness = 1.21
+points = { LIVING_rug_fringe = 5 }
+
+[walk]
+area = [-8.4, -8.4, 8.4, 17.4]
+cell = 0.025
+[[surface]]
+match = '^LIVING_rug'
+sounds = "carpet"
+[[surface]]
+match = '^(LAWN|YARD_soil|YARD_lawn|PLANTS)'
+sounds = "grass"
+[[surface]]
+match = '^(YARD|SHELL_step|EXTERIOR)'
+sounds = "stone"
+
+[character]
+rig = "BODY_rig"
+frame = 610
+legs = ["BODY_jeans", "BODY_shoe_l", "BODY_shoe_r", "BODY_sock"]
+upper = ["BODY_torso", "BODY_sleeves", "BODY_hand_l", "BODY_hand_r"]
+hidden = ["BODY_core", "BODY_head", "BODY_hairshell"]      # casts a shadow, but he does not see it himself
+smooth = ["BODY_jeans", "BODY_sock"]                       # cloth that gets clean weights from its place on the leg
+
+[sound]
+birds = true
+crickets = true
+clock = true
+
+# the film's own cameras: ./make backyard compare   renders them with Cycles and with the engine
+[[view]]
+name = "chair"
+frame = 19
+at = [-1.757, -4.178, 1.114]
+forward = [-0.1296, 0.7757, -0.6176]
+up = [-0.1185, 0.6063, 0.7864]
+seated = true
+[[view]]
+name = "door"
+frame = 160
+at = [-1.677, -3.6, 1.678]
+forward = [0.3792, 0.914, -0.1441]
+up = [0.0614, 0.1305, 0.9895]
+[[view]]
+name = "shoes"
+frame = 604
+at = [-0.659, 4.778, 1.36]
+forward = [-0.0456, 0.242, -0.9692]
+up = [-0.1497, 0.9576, 0.2461]
+doors = 1
+[[view]]
+name = "crown"
+frame = 811
+at = [-1.324, 7.373, 1.505]
+forward = [-0.3266, 0.5727, 0.7519]
+up = [0.3309, -0.6759, 0.6585]
+doors = 1
+[[view]]
+name = "house"
+frame = 1264
+at = [-1.329, 7.458, 1.477]
+forward = [0.2608, -0.9654, 0.0027]
+up = [0.005, 0.0042, 1]
+doors = 1
+[[view]]
+name = "inside"
+frame = 1759
+at = [-0.44, -2.838, 1.665]
+forward = [0.1216, 0.9777, -0.1712]
+up = [0.0271, 0.1692, 0.9852]
+doors = 1
+
+# a walk the pipeline takes after every build
+[[check]]
+use = true
+[[check]]
+go = [-0.85, -2.7]
+[[check]]
+go = [-0.25, -1.3]
+[[check]]
+blocked = [0, 1]      # the door is shut
+[[check]]
+face = 0
+use = true
+[[check]]
+go = [-0.1, -0.9]
+[[check]]
+go = [-0.05, 0.6]
+[[check]]
+go = [-0.35, 3.5]
+[[check]]
+go = [-1.3, 7.4]
+run = true
+[[check]]
+go = [3, 9]
+run = true
+[[check]]
+go = [-2, 13]
+run = true
+[[check]]
+blocked = [-2, 30]    # the fence
+run = true
+[[check]]
+blocked = [30, 9]
+run = true
+[[check]]
+go = [0, 9]
+run = true
+[[check]]
+go = [-0.05, 1.2]
+run = true
+[[check]]
+go = [-0.1, -0.9]
+[[check]]
+go = [-0.85, -2.7]
+[[check]]
+go = [-1.55, -3.3]
+[[check]]
+face_to = [-1.75, -4.15]
+use = true
