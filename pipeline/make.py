@@ -1,5 +1,5 @@
 """./make GAME [step ...] [key=value ...]: from a Blender scene to a finished game. Without steps: everything whose input has changed."""
-import os, subprocess, sys, time, shutil, json, glob
+import math, os, subprocess, sys, time, shutil, json, glob
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE); import game
 STEPS = dict(export='scene -> plain arrays and shader graphs (Blender)', sky='the sky as a panorama (Blender)', shaders='shader graphs -> Metal code', textures='pictures -> compressed textures', pack='arrays -> files of the engine', level='game.toml -> level.json and constants of the shaders', walk='where one can walk', compile='shaders and engine', check='takes the walk of game.toml')
 EXTRA = dict(play='starts the game', app='dist/NAME.app to give away', compare='every [[view]] with Cycles and with the engine, difference in numbers and pictures', clean='deletes everything made for this game')
@@ -34,7 +34,7 @@ blender = lambda script: run(BL, *scene(), '--python', f'{HERE}/{script}.py', ke
 def python(script): run(sys.executable, '-B', f'{HERE}/{script}.py')
 def tool(name, *a): run(*CARGO, 'build', '--release', '-q', '-p', 'tools', '--bin', name); run(f'{ROOT}/target/release/{name}', *a)
 def walk():
-    w = G['walk']; at = (json.load(open(PACK+'/level.json'))['start']['at']+[0])[:3]; tool('walkmap', BUILD, ','.join(map(str, w['area'])) if w['area'] else 'auto', str(w['cell']), str(w['step']), str(w['head']), *map(str, at))
+    w = G['walk']; L = json.load(open(PACK+'/level.json')); st = L['start']; at = (st['at']+[0])[:3]; s = L['seats'][st['seat']] if st['seat'] is not None else None; at = [s['at'][0]-math.sin(math.radians(s['facing']))*.62, s['at'][1]+math.cos(math.radians(s['facing']))*.62, at[2]] if s else at; tool('walkmap', BUILD, ','.join(map(str, w['area'])) if w['area'] else 'auto', str(w['cell']), str(w['step']), str(w['head']), *map(str, at))
 def compile_():
     T = BUILD+'/air'; os.makedirs(T, exist_ok=True); X = ['xcrun', '-sdk', 'macosx']; ps = [subprocess.Popen(X+['metal', '-std=metal3.2', '-O2', '-ffast-math', '-mmacosx-version-min=26.0', '-Wno-unused-function', '-Wno-unused-variable', '-Wno-unused-const-variable', '-I', BUILD, '-I', EXPORT, '-I', ROOT+'/engine/shaders', '-c', f'{ROOT}/engine/shaders/{f}.metal', '-o', f'{T}/{f}.air']) for f in ('rt', 'eye')]
     if any(p.wait() for p in ps): raise SystemExit('!! the shaders do not compile')

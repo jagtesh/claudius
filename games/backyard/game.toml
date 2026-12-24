@@ -79,6 +79,7 @@ points = { LIVING_rug_fringe = 5 }
 [walk]
 area = [-8.4, -8.4, 8.4, 17.4]
 cell = 0.025
+furniture = '^LIVING_(sofa|throw|cushion|armchair|basket)'      # blocks the way; without this one could climb the sofa by its blanket
 [[surface]]
 match = '^LIVING_rug'
 sounds = "carpet"

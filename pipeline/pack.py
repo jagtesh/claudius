@@ -26,7 +26,7 @@ for i, m in enumerate(D['meshes']):
     add(m['name'], rd(m['p'], m['nv'], np.float32, 3), rd(m['n'], m['nv'], np.float32, 3), rd(m['idx'], m['nt'], np.uint32, 3), rd(m['m'], m['nt'], np.uint16, 1)[:, 0].astype(np.int32), ats, m['bb'])
 I = np.fromfile(IN+'/inst.bin', np.float32).reshape(-1, D['inst_w']); inst = []; nm = D['inst_names']
 MOVES = [(re.compile(m['match']), game.KIND[m['as']]) for m in G['moves']]; KIND = lambda n: next((k for r, k in MOVES if r.search(n)), 0)
-SOUNDS = [(re.compile(m['match']), game.SURFACE[m['sounds']]) for m in G['surface']]; SOUND = lambda n: next((k for r, k in SOUNDS if r.search(n)), 0); IGNORE = re.compile(G['walk']['ignore']); LAYER = re.compile(G['materials']['layered'])
+SOUNDS = [(re.compile(m['match']), game.SURFACE[m['sounds']]) for m in G['surface']]; SOUND = lambda n: next((k for r, k in SOUNDS if r.search(n)), 0); IGNORE = re.compile(G['walk']['ignore']); FURN = re.compile(G['walk']['furniture']); LAYER = re.compile(G['materials']['layered'])
 R = [('i', 'f4', 12), ('col', 'f4', 4), ('tint', 'f4', 4), ('age', 'f4'), ('glow', 'f4'), ('rnd', 'f4'), ('mesh', 'u4'), ('mask', 'u4'), ('kind', 'u4'), ('group', 'u4'), ('pad', 'u4')]; T = np.zeros(len(I), R); T['i'] = I[:, 1:13]; T['col'] = I[:, 13:17]; T['rnd'] = I[:, 17]; T['tint'] = I[:, 18:22]; T['age'] = I[:, 22]; T['glow'] = I[:, 23]; T['mask'] = I[:, 26]; T['group'] = I[:, 27]; T['mesh'] = I[:, 0]; T['kind'] = [KIND(n) for n in nm]
 rows = [T]
 for f in sorted((f[7:-4] for f in os.listdir(IN) if f.startswith('curves_')), key=lambda f: D.get('curves', []).index(f) if f in D.get('curves', []) else 0):
@@ -66,7 +66,7 @@ body = []; joints = {}
 if D['body']: person()
 inst = np.concatenate(rows); io = put(np.frombuffer(inst.tobytes(), np.uint8)); out.write(b'\0'*((-pos) % 65536)); out.close()
 json.dump(dict(meshes=meshes, inst=dict(o=io, n=len(inst), stride=inst.itemsize), mats=[dict(fn=m['fn'], k=m['k'], flags=m['flags'] | (8 if LAYER.search(n) else 0)) for m, n in zip(M['mats'], names)], mat_names=names, body=body, joints=joints), open(OUT+'/scene.json', 'w'), separators=(',', ':')); shutil.copy(IN+'/k.bin', OUT+'/k.bin')
-# what one can bump into and stand on, and how it sounds: one byte each per instance
+# what one can bump into and stand on, and how it sounds: one byte each per instance (0 = air, 1 = solid, 2 = blocks, but carries nobody)
 solid = np.zeros((len(inst), 2), np.uint8)
-for i, n in enumerate(nm): solid[i] = (T['kind'][i] in (0, 3, 5) and T['group'][i] == 0 and bool(int(T['mask'][i]) & 1) and not IGNORE.search(n)), SOUND(n)
-solid.tofile(BUILD+'/solids.bin'); print('geo MB', pos >> 20, 'instances', len(inst), 'tris', sum(m['nt'] for m in meshes), 'kinds', np.unique(inst['kind'], return_counts=True), 'solid', int(solid[:, 0].sum()))
+for i, n in enumerate(nm): solid[i] = (2 if FURN.search(n) else {0: 1, 3: 2, 5: 2}.get(int(T['kind'][i]), 0))*(T['group'][i] == 0 and bool(int(T['mask'][i]) & 1) and not IGNORE.search(n)), SOUND(n)
+solid.tofile(BUILD+'/solids.bin'); print('geo MB', pos >> 20, 'instances', len(inst), 'tris', sum(m['nt'] for m in meshes), 'kinds', np.unique(inst['kind'], return_counts=True), 'solid', int((solid[:, 0] > 0).sum()))
