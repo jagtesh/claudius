@@ -10,6 +10,8 @@ Metres and degrees, Z up, as in Blender. Names are matched by regular expression
 
     [scene]
     blend = "scene.blend"           # and/or: script = "scene.py", run by Blender after the file is opened
+    download = "https://..."        # optional: a zip with the scene, for ./make NAME fetch. blend must then lie in a folder of its own
+    sha256 = "..."                  # and its checksum
     frame = 1200                    # the moment that is exported
     skip = '^HELPER_'               # objects to leave out
     keep = '^HELPER_lamp'           # exceptions from skip

@@ -6,6 +6,8 @@ hello = "Click to walk around"
 
 [scene]
 blend = "scene/backyard-pov.blend"
+download = "https://github.com/RezAIT00/agent-demos/releases/download/backyard-pov-scene/backyard-pov-blender-scene.zip"    # ./make backyard fetch
+sha256 = "e9192ad90a868b9c629f2050444b83aca9ac868df83c5b2340efdd294b921c21"
 frame = 1200                                          # the day at this frame of the film is exported
 skip = '^(BODY_|LIFE_(?!motes|pollen|speck))|^LIGHT'  # the man is exported as a character, the birds and insects are flown by the film
 world_set = { "Background.001.Strength" = 0, "Mix Shader.Fac" = 0 }  # the sky without the sun's disc: the engine draws the sun

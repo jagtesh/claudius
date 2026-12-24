@@ -12,7 +12,7 @@ Two games are here:
 | | Scene | Built from nothing in |
 |---|---|---|
 | `games/pavilion` | a 100-line Python script, start here | about 15 s |
-| `games/backyard` | the one-minute film [Backyard POV](https://github.com/RezAIT00/agent-demos/tree/main/prompts/backyard-pov), 1 GB of Blender files (not in this repository, see its [README](games/backyard/README.md)) | about 80 s |
+| `games/backyard` | the one-minute film [Backyard POV](https://github.com/RezAIT00/agent-demos/tree/main/prompts/backyard-pov), 1 GB of Blender files (not in this repository: `./make backyard fetch`, see its [README](games/backyard/README.md)) | about 80 s |
 
 ## Make your own
 
@@ -30,6 +30,16 @@ Two games are here:
 Doors, seats, rooms, wind, sounds and tests are a few lines each: see [docs/GAME.md](docs/GAME.md).
 
 You need a Mac with Apple silicon and macOS 26, [Blender](https://www.blender.org) 5.2, Rust, and Xcode with its Metal tools (`xcodebuild -downloadComponent MetalToolchain`). If Blender is not in Applications: `export BLENDER=/path/to/Blender.app`.
+
+## Regenerate the assets
+
+No generated or downloaded file is in this repository. Everything comes back with:
+
+    ./make pavilion                 the scene is a script, nothing to download
+    ./make backyard fetch           1.1 GB from the film's release page, checked by its sha256
+    ./make backyard
+
+Results go to `build/NAME/`. One step alone: `./make NAME textures`. Start again from nothing: `./make NAME clean`, then `./make NAME`.
 
 ## How it works
 
@@ -65,4 +75,6 @@ The engine knows nothing about any one game. To use another engine, for example 
 - `engine/`: the game program. `player.rs` walking, doors, legs. `level.rs` level.json. `world.rs` the walk map. `rt.rs`, `rt.mm`, `shaders/` the light. `shot.rs` pictures and tests without a window. `audio.rs` the sound, all of it made in code.
 - `cargo test --release` tests the engine alone.
 
-Font: Figtree (OFL).
+## Credits
+
+The Backyard scene and film are by [RezAIT00](https://github.com/RezAIT00/agent-demos/tree/main/prompts/backyard-pov). Some of the code is adapted from that project, and copyright of those parts belongs to RezAIT00. The material functions are adapted from Blender's Cycles. Everything is listed in [CREDITS.md](CREDITS.md). Written with Claude Code.

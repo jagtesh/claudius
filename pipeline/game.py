@@ -3,7 +3,7 @@ import os, tomllib, math
 DEFAULT = dict(title='Untitled', id='', hello='Click to walk around', scene={}, start={}, player={}, seat=[], door=[], room=[], outside={}, opening=[], wind={}, moves=[], materials={}, strands={}, walk={}, surface=[], character={}, sound={}, view=[], check=[])
 KIND = {'grass': 1, 'leaf': 2, 'plant': 3, 'float': 4, 'tree': 5}      # what the wind does with it
 SURFACE = {'wood': 0, 'carpet': 1, 'stone': 2, 'grass': 3}
-KEYS = dict(scene={'blend', 'script', 'frame', 'skip', 'keep', 'sun', 'world_set'}, start={'seat', 'at', 'facing', 'pitch'}, player={'eye', 'seated_eye', 'walk', 'run', 'radius', 'view'}, seat={'name', 'at', 'facing'}, door={'name', 'parts', 'hinge', 'closed', 'open', 'posed', 'width'},
+KEYS = dict(scene={'download', 'sha256', 'blend', 'script', 'frame', 'skip', 'keep', 'sun', 'world_set'}, start={'seat', 'at', 'facing', 'pitch'}, player={'eye', 'seated_eye', 'walk', 'run', 'radius', 'view'}, seat={'name', 'at', 'facing'}, door={'name', 'parts', 'hinge', 'closed', 'open', 'posed', 'width'},
     room={'object', 'min', 'max', 'turn', 'exposure', 'air', 'glow', 'white'}, outside={'exposure', 'air', 'glow'}, opening={'center', 'half', 'normal'}, wind={'direction', 'strength'}, moves={'match', 'as'}, materials={'layered', 'glass'}, strands={'thickness', 'points'}, walk={'area', 'cell', 'ignore', 'furniture', 'step', 'head'}, surface={'match', 'sounds'},
     character={'rig', 'frame', 'legs', 'upper', 'hidden', 'smooth'}, sound={'birds', 'crickets', 'clock'}, view={'name', 'frame', 'at', 'forward', 'up', 'fov', 'doors', 'seated'}, check={'go', 'blocked', 'face', 'face_to', 'use', 'run'})
 

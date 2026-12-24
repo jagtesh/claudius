@@ -1,4 +1,5 @@
-// The film's "eye": glare inside the eyeball, adaptation per region, cone response. After source/post/eye.py.
+// The "eye": glare inside the eyeball, adaptation per region, cone response.
+// Adapted from source/post/eye.py of Backyard POV, copyright RezAIT00, https://github.com/RezAIT00/agent-demos. See CREDITS.md.
 #include "shared.h"
 #include "place.h"
 constexpr sampler sL(filter::linear, mip_filter::nearest, address::clamp_to_edge);

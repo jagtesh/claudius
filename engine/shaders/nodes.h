@@ -1,4 +1,5 @@
-// Blender's shader nodes in Metal, following Cycles' own maths, plus the surface description every material fills in.
+// Blender's shader nodes in Metal, plus the surface description every material fills in.
+// The maths of the nodes is adapted from Cycles, (c) Blender Foundation and contributors, Apache License 2.0 (LICENSES/Apache-2.0.txt): rewritten for Metal and shortened.
 #pragma once
 #include <metal_stdlib>
 using namespace metal;
