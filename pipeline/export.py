@@ -214,6 +214,13 @@ sun = None
 if suns: e = suns[0].evaluated_get(dg); sun = dict(dir=list(e.matrix_world.to_3x3().col[2].normalized()), e=e.data.energy*2**getattr(e.data, 'exposure', 0), col=list(e.data.color), angle=max(e.data.angle, .001))
 openings = []
 for o in portals: M = o.evaluated_get(dg).matrix_world; d = o.data; r = M.to_3x3(); openings.append(dict(center=list(M.translation), normal=list(r.col[2].normalized()), u=list(r.col[0]*d.size/2), v=list(r.col[1]*(d.size_y if d.shape in ('RECTANGLE', 'ELLIPSE') else d.size)/2)))
+rooms = []                                       # rooms drawn in Blender as an empty (or a hidden mesh) in the shape of a box
+for q in G['room']:
+    if not q['object']: rooms.append(None); continue
+    o = bpy.data.objects.get(q['object'])
+    if not o: raise SystemExit(f'!! [[room]] object "{q["object"]}" is not in the scene')
+    M = o.evaluated_get(dg).matrix_world; k = o.empty_display_size; P = [mathutils.Vector(c) for c in o.bound_box] if o.type == 'MESH' else [mathutils.Vector((a, b, c))*k for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]; t = M.to_euler().z; P = [mathutils.Matrix.Rotation(-t, 3, 'Z') @ (M @ p-M.translation) for p in P]; lo, hi = [mathutils.Vector([f(p[i] for p in P) for i in range(3)]) for f in (min, max)]; c = M.translation+mathutils.Matrix.Rotation(t, 3, 'Z') @ ((lo+hi)/2); h = (hi-lo)/2
+    rooms.append(dict(min=list(c-h), max=list(c+h), turn=math.degrees(t)))
 doors = []                                       # where each door hangs and points, from the first object of its name: its origin is the hinge
 for k, r in enumerate(DOORS):
     o = next((o for o in sc.objects if r.search(o.name) and not (o.parent and r.search(o.parent.name))), None)
@@ -221,4 +228,4 @@ for k, r in enumerate(DOORS):
     P = [q.evaluated_get(dg).matrix_world @ mathutils.Vector(c) for q in [o]+list(o.children_recursive) if q.type == 'MESH' for c in q.evaluated_get(dg).bound_box]; h = o.evaluated_get(dg).matrix_world.translation; m = sum(P, mathutils.Vector())/max(len(P), 1)-h if P else mathutils.Vector((1, 0, 0)); m.z = 0; m.normalize()
     doors.append(dict(hinge=list(h.xy), leaf=math.degrees(math.atan2(m.y, m.x)), width=max([(p-h).dot(m) for p in P] or [.9])))
 cam = sc.camera.evaluated_get(dg).matrix_world if sc.camera else None
-json.dump(dict(curves=curves, body=body, joints=joints, meshes=meshes, inst_names=ext, inst_w=28, mats=mats, groups=groups, images=sorted(images.values(), key=lambda x: x['id']), sun=sun, openings=openings, doors=doors, camera=cam and dict(at=list(cam.translation), forward=[-x for x in cam.to_3x3().col[2]], up=list(cam.to_3x3().col[1]), fov=math.degrees(sc.camera.data.angle_x))), open(OUT+'/scene.json', 'w')); log('images', len(images), 'materials', len(mats), 'groups', len(groups), 'sun', sun, 'openings', len(openings))
+json.dump(dict(curves=curves, body=body, joints=joints, meshes=meshes, inst_names=ext, inst_w=28, mats=mats, groups=groups, images=sorted(images.values(), key=lambda x: x['id']), sun=sun, openings=openings, doors=doors, rooms=rooms, camera=cam and dict(at=list(cam.translation), forward=[-x for x in cam.to_3x3().col[2]], up=list(cam.to_3x3().col[1]), fov=math.degrees(sc.camera.data.angle_x))), open(OUT+'/scene.json', 'w')); log('images', len(images), 'materials', len(mats), 'groups', len(groups), 'sun', sun, 'openings', len(openings))

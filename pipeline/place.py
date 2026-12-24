@@ -7,6 +7,9 @@ def opening(o):
     if 'u' in o: return o
     n = np.array(o.get('normal', [0, 1, 0]), float); n /= np.linalg.norm(n); up = np.array([0, 0, 1.] if abs(n[2]) < .9 else [0, 1., 0]); u = np.cross(n, up); u /= np.linalg.norm(u); v = np.cross(u, n); return dict(center=o['center'], normal=n.tolist(), u=(u*o['half'][0]).tolist(), v=(v*o['half'][1]).tolist())
 R = G['room']; O = [opening(o) for o in (G['opening'] or D.get('openings', []))] if R else []
+for i, r in enumerate(R):
+    if r['object']: r.update(((D.get('rooms') or [None]*99)[i]) or {})
+    if not r['min']: raise SystemExit(f'the scene was exported before [[room]] {i+1} was named: ./make {G["name"]} export')
 def within(r, p):
     lo, hi = np.array(r['min'], float), np.array(r['max'], float); q = np.array(p, float)-(lo+hi)/2; a = math.radians(r['turn']); q = np.array([q[0]*math.cos(a)+q[1]*math.sin(a), q[1]*math.cos(a)-q[0]*math.sin(a), q[2]]); return (abs(q) < (hi-lo)/2).all()
 for o in O:        # the room it lights: the one just inside of it

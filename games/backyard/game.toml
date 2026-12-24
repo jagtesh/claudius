@@ -72,6 +72,8 @@ as = "tree"
 [materials]
 layered = '^(SHELL_screen|PROPS_ring_stain|HORIZON_stain)( |$)'   # thin see-through layers, drawn without noise
 
+glass = '(?i)(glass|water|drop|tumbler|bath|dregs)'      # see-through things made of a cut-out; real glass and plain panes are found without help
+
 [strands]
 thickness = 1.21
 points = { LIVING_rug_fringe = 5 }

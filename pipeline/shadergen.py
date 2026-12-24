@@ -188,7 +188,8 @@ class Gen:
         n = q[0][-1][0][q[1]]; t = n['t'].replace('ShaderNode', '')
         if t == 'BsdfPrincipled':
             a = next(x for x in n['i'] if x['id'] == 'Alpha'); acc.add('alpha' if 'l' in a and s.follow(q[0], a['l'])[0] else 'Principled' if (a if 'l' not in a else s.follow(q[0], a['l'])[1]).get('v', 1) >= .999 else 'alpha')
-            if next(x for x in n['i'] if x['id'] == 'Transmission Weight').get('v', 0) > 0: acc.add('BsdfGlass')
+            tw = next(x for x in n['i'] if x['id'] == 'Transmission Weight')
+            if tw.get('v', 0) > 0 or 'l' in tw: acc.add('BsdfGlass')
         else: acc.add(t)
         for k in ('Shader', 'Shader_001'):
             if any(x['id'] == k for x in n['i']): s.types(q[0], n, k, acc)
@@ -216,12 +217,13 @@ for body, ms in gens.items():
     f = lambda m: F(ms[0][1][int(m[1])]) if same[int(m[1])] else f'k[{ix[int(m[1])]}]'; g = lambda m: str(int(ms[0][1][int(m[1])])) if same[int(m[1])] else f'uint(k[{ix[int(m[1])]}])'
     b = re.sub('\x03(\\d+)\x02', g, re.sub('\x01(\\d+)\x02', f, body)); W.write(f'// {ms[0][0]}{" and %d more" % (len(ms)-1) if len(ms) > 1 else ""}\n__attribute__((noinline)) static void s{len(fns)}(thread const Hit& h, device const float* k, thread Mat& m) {{\n{b}\n}}\n'); fns.append(ms)
 cut = lambda a: 'alpha' in a or 'BsdfTransparent' in a
-GL = re.compile(r'glass|water|drop$|tumbler|bath|meterglass|spectacles_glass|jar$|dregs', re.I)
+GL = re.compile(game.current()['materials']['glass'])
+pane = lambda a: 'BsdfTransparent' in a and any('Glossy' in x or 'Anisotropic' in x for x in a) and not any(x in a for x in ('Principled', 'alpha', 'BsdfDiffuse', 'BsdfTranslucent', 'Emission'))      # clear with a mirror on it: a window
 flags = {}
 for nm, a in zip(names, info):
     fl = 0
     if cut(a) or 'BsdfGlass' in a: fl |= 4
-    if 'BsdfGlass' in a or (cut(a) and GL.search(nm)): fl |= 2
+    if 'BsdfGlass' in a or pane(a) or (cut(a) and GL.search(nm)): fl |= 2
     elif cut(a): fl |= 1
     flags[nm] = fl
 def switch(name, use):

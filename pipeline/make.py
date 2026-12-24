@@ -44,14 +44,19 @@ def app():
     for f in glob.glob(FOLDER+'/CREDITS*')+glob.glob(FOLDER+'/LICENSE*')+[ROOT+'/engine/assets/font-OFL.txt']: shutil.copy(f, A+'/Resources/')
     esc = lambda s: s.replace('&', '&amp;').replace('<', '&lt;'); open(A+'/Info.plist', 'w').write('<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>'+''.join(f'<key>{k}</key><string>{esc(v)}</string>' for k, v in dict(CFBundleExecutable='game', CFBundleIdentifier=G['id'], CFBundleName=n, CFBundlePackageType='APPL', CFBundleShortVersionString='1.0', LSMinimumSystemVersion='26.0', LSApplicationCategoryType='public.app-category.games').items())+'<key>NSHighResolutionCapable</key><true/></dict></plist>')
     run('codesign', '--force', '--deep', '-s', '-', f'{ROOT}/dist/{n}.app'); run('du', '-sh', f'{ROOT}/dist/{n}.app')
+def compare():
+    blender('ref')
+    for v in json.load(open(PACK+'/level.json'))['views']: run(ENGINE, '--game', PACK, '--view', v['name'], f'{BUILD}/compare/{v["name"]}_game.png', f'lin={BUILD}/compare/{v["name"]}.bin', 'haze=0', keep=['!!', 'rror'])
+    run(BL, '-b', '--factory-startup', '--python-exit-code', '1', '--python', f'{HERE}/compare.py', keep=['##', '!!', 'Error', 'Traceback'])
 def clean(): shutil.rmtree(BUILD)
-DO = dict(export=lambda: blender('export'), sky=lambda: blender('sky'), shaders=lambda: python('shadergen'), textures=lambda: tool('texpack', EXPORT+'/scene.json', EXPORT+'/sky.exr', PACK), pack=lambda: python('pack'), level=lambda: python('place'), walk=walk, compile=compile_, check=lambda: run(ENGINE, '--game', PACK, '--check'), play=lambda: run(ENGINE, '--game', PACK), app=app, compare=lambda: python('compare'), clean=clean)
+DO = dict(export=lambda: blender('export'), sky=lambda: blender('sky'), shaders=lambda: python('shadergen'), textures=lambda: tool('texpack', EXPORT+'/scene.json', EXPORT+'/sky.exr', PACK), pack=lambda: python('pack'), level=lambda: python('place'), walk=walk, compile=compile_, check=lambda: run(ENGINE, '--game', PACK, '--check'), play=lambda: run(ENGINE, '--game', PACK), app=app, compare=compare, clean=clean)
 toml = FOLDER+'/game.toml'; src = [FOLDER+'/'+G['scene'][k] for k in ('blend', 'script') if G['scene'].get(k)]; p = lambda *n: [f'{HERE}/{x}' for x in n]; glb = lambda d: glob.glob(f'{ROOT}/engine/{d}/*')
-IN = dict(export=src+p('export.py'), sky=src+p('sky.py'), shaders=[EXPORT+'/scene.json']+p('shadergen.py'), textures=[EXPORT+'/scene.json', EXPORT+'/sky.exr']+p('tools/src/bin/texpack.rs'), pack=[EXPORT+'/scene.json', EXPORT+'/mats.json', toml]+p('pack.py'), level=[toml, EXPORT+'/scene.json', EXPORT+'/sky.txt', PACK+'/scene.json']+p('place.py'), walk=[PACK+'/geo.bin', PACK+'/level.json']+p('tools/src/bin/walkmap.rs'), compile=[BUILD+'/place.h', EXPORT+'/materials.h']+glb('shaders')+glb('src'), check=[PACK+'/walk.bin', PACK+'/level.json', ENGINE])
+IN = dict(export=src+[toml]*0+p('export.py'), sky=src+p('sky.py'), shaders=[EXPORT+'/scene.json']+p('shadergen.py'), textures=[EXPORT+'/scene.json', EXPORT+'/sky.exr']+p('tools/src/bin/texpack.rs'), pack=[EXPORT+'/scene.json', EXPORT+'/mats.json', toml]+p('pack.py'), level=[toml, EXPORT+'/scene.json', EXPORT+'/sky.txt', PACK+'/scene.json']+p('place.py'), walk=[PACK+'/geo.bin', PACK+'/level.json']+p('tools/src/bin/walkmap.rs'), compile=[BUILD+'/place.h', EXPORT+'/materials.h']+glb('shaders')+glb('src'), check=[PACK+'/walk.bin', PACK+'/level.json', ENGINE])
 stamp = lambda s: f'{BUILD}/.{s}'
 def due(s): return not os.path.exists(stamp(s)) or any(not os.path.exists(f) or os.path.getmtime(f) > os.path.getmtime(stamp(s)) for f in IN[s])
-for s in names[1:] or STEPS:
-    if not names[1:] and not due(s): continue
+want = names[1:]; auto = [s for s in STEPS if s not in want] if not want or any(s in EXTRA and s != 'clean' for s in want) else []      # play, app and compare first bring the game up to date
+for s in [s for s in STEPS if s in auto or s in want]+[s for s in want if s in EXTRA]:
+    if s in auto and not due(s): continue
     t = time.time(); print(f'== {s}: {({**STEPS, **EXTRA})[s]}', flush=True); DO[s]()
     if s in STEPS: open(stamp(s), 'w').close()
     if s not in ('play', 'clean'): print(f'   {time.time()-t:.1f} s', flush=True)

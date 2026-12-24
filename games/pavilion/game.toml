@@ -19,10 +19,11 @@ name = "inner door"
 parts = '^DOOR_inner'
 open = 95
 
-[[room]]                     # both rooms, seen as one box; turned like the house
-min = [-4.2, -3.2, 0.3]
-max = [4.2, 3.2, 3.6]
-turn = 33
+[[room]]                     # an empty in the shape of a box; one for each real room, so that light is looked for in its own windows
+object = "ROOM_front"
+air = 0.01
+[[room]]
+object = "ROOM_side"
 air = 0.01
 
 [[moves]]
@@ -41,3 +42,56 @@ sounds = "grass"
 [[surface]]
 match = '^(RAMP|STEP|PATH)'
 sounds = "stone"
+
+[[view]]
+name = "front"
+at = [-1.2, -9.5, 1.7]
+forward = [-0.0872, 0.9962, 0]
+up = [0, 0, 1]
+[[view]]
+name = "room"
+at = [0.8, -2.34, 2.1]
+forward = [-0.9279, 0.2837, -0.2419]
+up = [-0.2314, 0.0707, 0.9703]
+[[view]]
+name = "back"
+at = [1.46, 3.81, 2.1]
+forward = [0.0512, -0.9768, -0.2079]
+up = [0.0109, -0.2076, 0.9781]
+
+# up the steps, through both doors, back out and down the ramp
+[[check]]
+go = [3.12, -5.72]
+[[check]]
+go = [1.62, -3.42]
+[[check]]
+blocked = [0.13, -1.11]
+[[check]]
+face = 33
+use = true
+[[check]]
+go = [0.44, -1.5]
+[[check]]
+go = [-0.69, 1.16]
+[[check]]
+blocked = [1.36, 2.49]
+[[check]]
+face = -57
+use = true
+[[check]]
+go = [0.89, 2.13]
+[[check]]
+go = [3.61, -0.04]
+[[check]]
+go = [0.86, 2.17]
+[[check]]
+go = [-0.74, 1.13]
+[[check]]
+go = [0.44, -1.5]
+[[check]]
+go = [1.6, -3.38]
+[[check]]
+go = [-4.22, -7.27]
+[[check]]
+go = [-9, 9]
+run = true

@@ -27,6 +27,8 @@ def box(name, lo, hi, mat, M=TURN): (a, b, c), (x, y, z) = lo, hi; return mesh(n
 
 plaster = material('plaster', (.74, .71, .65), .85, .08, 3, .25); wood = material('floor', (.36, .2, .1), .35, .45, 3, .1, (14, .8, 1)); beam = material('beam', (.2, .11, .06), .6, .3, 5, .3, (1, 8, 8)); stone = material('stone', (.42, .4, .37), .8, .3, 9, .5); red = material('paint', (.45, .05, .04), .4); blue = material('paint2', (.04, .16, .3), .4)
 earth = material('earth', (.09, .13, .035), .9, .4, 1.2, .5); brass = material('brass', (.8, .55, .22), .25, Metallic=1.); glass = material('glass', (1, 1, 1), 0., Transmission_Weight=1., IOR=1.45); glow = material('lamp', (1, .7, .4), .5, Emission_Strength=12.); glow.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (1, .62, .3, 1)
+# light may pass the panes on its way to a surface, as people usually set up glass for Cycles
+t = glass.node_tree; lp = t.nodes.new('ShaderNodeLightPath'); tr = t.nodes.new('ShaderNodeBsdfTransparent'); mx = t.nodes.new('ShaderNodeMixShader'); mt = t.nodes.new('ShaderNodeMath'); mt.operation = 'MAXIMUM'; t.links.new(lp.outputs['Is Shadow Ray'], mt.inputs[0]); t.links.new(lp.outputs['Is Diffuse Ray'], mt.inputs[1]); t.links.new(mt.outputs[0], mx.inputs[0]); t.links.new(t.nodes['Principled BSDF'].outputs[0], mx.inputs[1]); t.links.new(tr.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], t.nodes['Material Output'].inputs[0])
 leaf = material('leaf', (.1, .24, .05), .5); t = leaf.node_tree; tr = t.nodes.new('ShaderNodeBsdfTranslucent'); tr.inputs[0].default_value = (.2, .4, .06, 1); mx = t.nodes.new('ShaderNodeMixShader'); mx.inputs[0].default_value = .4; pb = t.nodes['Principled BSDF']; t.links.new(pb.outputs[0], mx.inputs[1]); t.links.new(tr.outputs[0], mx.inputs[2]); t.links.new(mx.outputs[0], t.nodes['Material Output'].inputs[0])
 # the ground: a mound, flat under the house
 def ground(x, y): r = math.hypot(x, y); return .25*math.sin(x*.35+1)*math.cos(y*.3)*min(max((r-6)/5, 0), 1)+.9*max((r-13)/6, 0)**2
@@ -54,6 +56,8 @@ def window(name, c, half, n):                   # frame, glass and a light porta
 def portal(name, c, half, n):
     n = Vector(n); u = n.cross(Vector((0, 0, 1))); l = D.lights.new(name+'_portal', 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = half[0]*2, half[1]*2; l.cycles.is_portal = True; o = D.objects.new(name+'_portal', l); COL.objects.link(o); o.matrix_world = TURN @ Matrix.Translation(c) @ Matrix((u, Vector((0, 0, 1)), n)).transposed().to_4x4()
 window('WINDOW_a', (2.3, -3.1, 2.05), (.9, .7), (0, -1, 0)); window('WINDOW_b', (-1.9, 3.1, 1.975), (1.1, .775), (0, 1, 0)); window('WINDOW_c', (4.1, 1, 1.775), (1.2, 1.075), (1, 0, 0)); portal('FRONT', (-.5, -3.05, FL+1.05), (.5, 1.05), (0, -1, 0))
+for n, a, b in (('ROOM_front', -4.1, .8), ('ROOM_side', .8, 4.1)):
+    o = D.objects.new(n, None); o.empty_display_type = 'CUBE'; o.empty_display_size = 1; COL.objects.link(o); o.matrix_world = TURN @ Matrix.Translation(((a+b)/2, 0, 1.9)) @ Matrix.Diagonal(((b-a)/2, 3.1, 1.5, 1))
 # things to walk around
 box('TABLE_top', (-2.9, -.2, FL+.72), (-1.3, .7, FL+.76), beam)
 for i, (x, y) in enumerate(((-2.85, -.15), (-1.4, -.15), (-2.85, .6), (-1.4, .6))): box(f'TABLE_leg{i}', (x, y, FL), (x+.05, y+.05, FL+.72), beam)

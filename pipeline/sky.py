@@ -16,7 +16,7 @@ if hasattr(s, 'media_type'): s.media_type = 'IMAGE'
 s.file_format = 'OPEN_EXR'; s.color_depth = '16'; s.color_mode = 'RGB'; 
 def shoot(name):
     r.filepath = OUT+'/'+name; bpy.ops.render.render(write_still=True); i = bpy.data.images.load(r.filepath); a = np.empty(4096*2048*4, np.float32); i.pixels.foreach_get(a); return a.reshape(2048, 4096, 4)
-full = shoot('sky_sun.exr') if discs and not lamp else None      # a scene whose only sun is the disc in its sky texture: measured from the difference
+s.color_depth = '32'; full = shoot('sky_sun.exr') if discs and not lamp else None; s.color_depth = '16'      # a scene whose only sun is the disc in its sky texture: measured from the difference
 for n in discs: n.sun_disc = False
 a = shoot('sky.exr'); p = OUT+'/sun.json'; os.path.exists(p) and os.remove(p)
 if full is not None:
