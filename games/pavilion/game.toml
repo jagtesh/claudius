@@ -1,0 +1,43 @@
+# The smallest useful example: a scene made by a script, with everything that can be read from the scene left out here.
+title = "Pavilion"
+hello = "Two doors, a ramp and some wind"
+
+[scene]
+script = "scene.py"
+
+[start]
+at = [-1.2, -9.5]
+facing = -10
+
+[[door]]
+name = "front door"
+parts = '^DOOR_front'        # hinge, direction and width come from the object: its origin is the hinge
+open = -100
+
+[[door]]
+name = "inner door"
+parts = '^DOOR_inner'
+open = 95
+
+[[room]]                     # both rooms, seen as one box; turned like the house
+min = [-4.2, -3.2, 0.3]
+max = [4.2, 3.2, 3.6]
+turn = 33
+air = 0.01
+
+[[moves]]
+match = '^PLANT_'
+as = "leaf"
+[[moves]]
+match = '^GRASS_'
+as = "grass"
+
+[walk]
+area = [-16, -16, 16, 16]
+cell = 0.04
+[[surface]]
+match = '^GROUND'
+sounds = "grass"
+[[surface]]
+match = '^(RAMP|STEP|PATH)'
+sounds = "stone"

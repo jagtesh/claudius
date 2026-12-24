@@ -1,6 +1,6 @@
 """Blender scene -> plain arrays: every evaluated mesh once, every instance, every shader graph, every picture's path. Nothing is simplified.
 Runs inside Blender with the scene open; GAME = folder of the game. Started by ./make GAME export"""
-import bpy, json, os, sys, time, re, collections, numpy as np, math
+import bpy, mathutils, json, os, sys, time, re, collections, numpy as np, math
 sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import game
 G = game.current(); OUT = game.folders(G)[1]; T0 = time.time(); [os.remove(os.path.join(OUT, f)) for f in os.listdir(OUT) if f.startswith('curves_')]
 def log(*a): print('##', round(time.time()-T0), *a, flush=True)
@@ -214,5 +214,11 @@ sun = None
 if suns: e = suns[0].evaluated_get(dg); sun = dict(dir=list(e.matrix_world.to_3x3().col[2].normalized()), e=e.data.energy*2**getattr(e.data, 'exposure', 0), col=list(e.data.color), angle=max(e.data.angle, .001))
 openings = []
 for o in portals: M = o.evaluated_get(dg).matrix_world; d = o.data; r = M.to_3x3(); openings.append(dict(center=list(M.translation), normal=list(r.col[2].normalized()), u=list(r.col[0]*d.size/2), v=list(r.col[1]*(d.size_y if d.shape in ('RECTANGLE', 'ELLIPSE') else d.size)/2)))
+doors = []                                       # where each door hangs and points, from the first object of its name: its origin is the hinge
+for k, r in enumerate(DOORS):
+    o = next((o for o in sc.objects if r.search(o.name) and not (o.parent and r.search(o.parent.name))), None)
+    if not o: print('!! no object matches the parts of door', k+1); doors.append(None); continue
+    P = [q.evaluated_get(dg).matrix_world @ mathutils.Vector(c) for q in [o]+list(o.children_recursive) if q.type == 'MESH' for c in q.evaluated_get(dg).bound_box]; h = o.evaluated_get(dg).matrix_world.translation; m = sum(P, mathutils.Vector())/max(len(P), 1)-h if P else mathutils.Vector((1, 0, 0)); m.z = 0; m.normalize()
+    doors.append(dict(hinge=list(h.xy), leaf=math.degrees(math.atan2(m.y, m.x)), width=max([(p-h).dot(m) for p in P] or [.9])))
 cam = sc.camera.evaluated_get(dg).matrix_world if sc.camera else None
-json.dump(dict(curves=curves, body=body, joints=joints, meshes=meshes, inst_names=ext, inst_w=28, mats=mats, groups=groups, images=sorted(images.values(), key=lambda x: x['id']), sun=sun, openings=openings, camera=cam and dict(at=list(cam.translation), forward=[-x for x in cam.to_3x3().col[2]])), open(OUT+'/scene.json', 'w')); log('images', len(images), 'materials', len(mats), 'groups', len(groups), 'sun', sun, 'openings', len(openings))
+json.dump(dict(curves=curves, body=body, joints=joints, meshes=meshes, inst_names=ext, inst_w=28, mats=mats, groups=groups, images=sorted(images.values(), key=lambda x: x['id']), sun=sun, openings=openings, doors=doors, camera=cam and dict(at=list(cam.translation), forward=[-x for x in cam.to_3x3().col[2]], up=list(cam.to_3x3().col[1]), fov=math.degrees(sc.camera.data.angle_x))), open(OUT+'/scene.json', 'w')); log('images', len(images), 'materials', len(mats), 'groups', len(groups), 'sun', sun, 'openings', len(openings))

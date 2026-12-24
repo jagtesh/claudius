@@ -60,10 +60,11 @@ static inline float4 cread(constant Res& R, constant Uni& U, float3 p, float3 n,
 static inline void cwrite(constant Res& R, constant Uni& U, float3 p, float3 n, float3 v, uint what = 0) { uint i = cfind(R, p + n * .01f, n, U.eye.xyz, what, true); if (i == HUGE_OFF) return; uint3 q = uint3(min(v, 200.f) * 2048.f + .5f); for (uint k = 0; k < 3; k++) atomic_fetch_add_explicit(&R.acc[i * 4 + k], q[k], memory_order_relaxed); atomic_fetch_add_explicit(&R.acc[i * 4 + 3], 1, memory_order_relaxed); }
 // ---- rooms. In one most light comes through its openings, so half of the rays are aimed at them
 #if ROOMS
-static inline int roomof(float3 p) { for (int i = 0; i < ROOMS; i++) if (all(p > RM[i].lo) && all(p < RM[i].hi)) return i; return -1; }
+static inline float3 turned(int i, float3 q) { float2 t = RM[i].t; return float3(q.x * t.x + q.y * t.y, q.y * t.x - q.x * t.y, q.z); }
+static inline int roomof(float3 p) { for (int i = 0; i < ROOMS; i++) if (all(fabs(turned(i, p - RM[i].c)) < RM[i].h)) return i; return -1; }
 static inline float airof(int r) { return r < 0 ? OUT_AIR : RM[r].air; } static inline float3 glowof(int r) { return RM[r].glow; }
 /// how far from the nearest house, for the wind
-static inline float open_(float2 p) { float d = 1e9f; for (int i = 0; i < ROOMS; i++) d = min(d, length(max(max(RM[i].lo.xy - p, p - RM[i].hi.xy), 0.f))); return d; }
+static inline float open_(float2 p) { float d = 1e9f; for (int i = 0; i < ROOMS; i++) d = min(d, length(max(fabs(turned(i, float3(p, 0) - RM[i].c).xy) - RM[i].h.xy, 0.f))); return d; }
 #else
 static inline int roomof(float3) { return -1; } static inline float airof(int) { return OUT_AIR; } static inline float3 glowof(int) { return OUT_GLOW; } static inline float open_(float2) { return 1e9f; }
 #endif

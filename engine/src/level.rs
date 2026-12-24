@@ -4,13 +4,15 @@ use serde::Deserialize; use std::{collections::HashMap, path::PathBuf, sync::Onc
 #[derive(Deserialize, Clone)] pub struct Body { pub eye: f32, pub seated_eye: f32, pub walk: f32, pub run: f32, pub radius: f32, pub view: f32 }
 #[derive(Deserialize, Clone)] pub struct Seat { pub at: [f32; 2], pub facing: f32 }
 #[derive(Deserialize, Clone)] pub struct Door { pub name: String, pub hinge: [f32; 2], pub closed: f32, pub open: f32, pub posed: f32, pub width: f32 }
-#[derive(Deserialize, Clone)] pub struct Room { pub min: [f32; 3], pub max: [f32; 3], pub exposure: Option<f32> }
+#[derive(Deserialize, Clone)] pub struct Room { pub min: [f32; 3], pub max: [f32; 3], #[serde(default)] pub turn: f32, pub exposure: Option<f32> }
 #[derive(Deserialize, Clone, Default)] pub struct Outside { pub exposure: Option<f32> }
 #[derive(Deserialize, Clone)] pub struct Opening { pub center: [f32; 3], pub u: [f32; 3], pub v: [f32; 3] }
 #[derive(Deserialize, Clone, Copy, Default)] pub struct Sound { pub birds: bool, pub crickets: bool, pub clock: bool }
 #[derive(Deserialize, Clone)] pub struct View { pub name: String, pub at: [f32; 3], pub forward: [f32; 3], pub up: [f32; 3], pub fov: f32, pub doors: f32, pub seated: bool }
 #[derive(Deserialize, Clone, Default)] #[serde(default)] pub struct Check { pub go: Option<[f32; 2]>, pub blocked: Option<[f32; 2]>, pub face: Option<f32>, pub face_to: Option<[f32; 2]>, pub r#use: bool, pub run: bool }
 #[derive(Deserialize, Clone)] pub struct Level { pub title: String, pub hello: String, pub start: Start, pub player: Body, pub seats: Vec<Seat>, pub doors: Vec<Door>, pub rooms: Vec<Room>, pub outside: Outside, pub openings: Vec<Opening>, pub sun: [f32; 3], pub sun_angle: f32, pub sound: Sound, pub views: Vec<View>, pub checks: Vec<Check>, pub joints: HashMap<String, [f32; 3]> }
+impl Room { /// distance to its walls from outside, 0 inside
+    pub fn away(&self, p: glam::Vec3) -> f32 { use glam::*; let (a, b) = (Vec3::from(self.min), Vec3::from(self.max)); let q = p - (a + b) / 2.; let r = Vec2::from_angle(-self.turn.to_radians()).rotate(q.xy()); (r.extend(q.z).abs() - (b - a) / 2.).max(Vec3::ZERO).length() } }
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 /// the folder of the game: --game DIR, or next to the program, or inside a Mac app bundle
 pub fn folder() -> &'static PathBuf {
@@ -27,5 +29,5 @@ impl Level {
         if self.openings.is_empty() { for o in &self.doors { let h = Vec2::from(o.hinge); let e = Vec2::from_angle(o.closed.to_radians()) * o.width; let q = p.xy() - h; d = d.min((q - e * (q.dot(e) / e.length_squared()).clamp(0., 1.)).length()) } }
         if inn { -d } else { d }
     }
-    pub fn room(&self, p: glam::Vec3) -> Option<&Room> { self.rooms.iter().find(|r| (0..3).all(|k| p[k] > r.min[k] && p[k] < r.max[k])) }
+    pub fn room(&self, p: glam::Vec3) -> Option<&Room> { self.rooms.iter().find(|r| r.away(p) <= 0.) }
 }
