@@ -12,7 +12,7 @@ typedef NSArray* A; typedef NSDictionary* Dn;
 struct MeshG { uint32_t nt, pos, nrm, idx, mat, pad0, pad1, pad2; float bb0[4], bb1[4]; uint32_t at[40]; };
 struct MatG { uint32_t fn, k, flags, pad; };
 struct ResG { uint64_t tex, k, mats, meshes, geo, inst, dyn, dyn0, keys, acc, cache; MTLResourceID sky; };
-struct Body { uint32_t mesh, nv, off, skin; bool legs; id<MTLAccelerationStructure> as; MTLPrimitiveAccelerationStructureDescriptor* d; };
+struct Body { uint32_t mesh, nv, off, skin; bool hidden; id<MTLAccelerationStructure> as; MTLPrimitiveAccelerationStructureDescriptor* d; };
 static const uint32_t CN = 1u << 22;
 #define DIE(...) do { NSLog(__VA_ARGS__); exit(1); } while (0)
 struct Rt {
@@ -43,7 +43,7 @@ struct Rt {
         for (int i = 0; i < 3; i++) { uni[i] = buf(sizeof(Uni), 0); resb[i] = buf(sizeof(ResG), 0); bones[i] = buf(64 * 16, 0); } sunb = buf(64 * 4, 0); met = buf(16, 0); MTLResourceOptions pr = MTLResourceStorageModePrivate; keys = buf(CN * 4, pr); acc = buf((size_t)CN * 16, pr); cache = buf((size_t)CN * 16, pr);
         // instances, the man added at the end
         uint32_t n0 = U(J[@"inst"][@"n"]), io = U(J[@"inst"][@"o"]); A Bo = J[@"body"]; ninst = n0 + (uint32_t)Bo.count; base = buf(ninst * 112, 0); memcpy(base.contents, (char*)geo.contents + (size_t)io * 4, n0 * 112); inst = buf(ninst * 256, pr); idesc = buf(ninst * 68, pr); uint32_t off = 0;
-        for (NSUInteger i = 0; i < Bo.count; i++) { Dn b = Bo[i]; Body x; x.mesh = U(b[@"mesh"]); x.nv = U(b[@"nv"]); x.skin = U(b[@"skin"]); NSString* nm = b[@"name"]; x.legs = !([nm containsString:@"head"] || [nm containsString:@"hair"] || [nm containsString:@"core"]); x.off = off; off += x.nv * 2; body.push_back(x); uint32_t* r = (uint32_t*)((char*)base.contents + (n0 + i) * 112); memset(r, 0, 112); float* fl = (float*)r; fl[0] = fl[5] = fl[10] = 1; for (int k = 12; k < 20; k++) fl[k] = 1; r[22 + 1] = x.mesh; r[24] = x.legs ? 31 : 30; r[25] = 9; r[26] = 0; r[27] = x.off; }
+        for (NSUInteger i = 0; i < Bo.count; i++) { Dn b = Bo[i]; Body x; x.mesh = U(b[@"mesh"]); x.nv = U(b[@"nv"]); x.skin = U(b[@"skin"]); x.hidden = [b[@"hidden"] boolValue]; x.off = off; off += x.nv * 2; body.push_back(x); uint32_t* r = (uint32_t*)((char*)base.contents + (n0 + i) * 112); memset(r, 0, 112); float* fl = (float*)r; fl[0] = fl[5] = fl[10] = 1; for (int k = 12; k < 20; k++) fl[k] = 1; r[22 + 1] = x.mesh; r[24] = x.hidden ? 30 : 31; r[25] = 9; r[26] = 0; r[27] = x.off; }
         dyn[0] = buf(off * 12, 0); dyn[1] = buf(off * 12, 0);
         // a ray tracing structure for every mesh
         std::vector<MTLPrimitiveAccelerationStructureDescriptor*> D(nmesh); std::vector<MTLAccelerationStructureSizes> Z(nmesh); size_t scr = 0, tot = 0; std::vector<int> dynm(nmesh, -1); for (size_t i = 0; i < body.size(); i++) dynm[body[i].mesh] = (int)i;

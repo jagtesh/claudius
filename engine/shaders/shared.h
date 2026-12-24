@@ -12,7 +12,7 @@ struct Uni {
     float4x4 view, clip, vp, vp0;      // world to view, view to clip, both, last frame's both
     float4 eye, right, up, fwd;        // right and up are scaled so that eye + fwd + x right + y up spans the picture; eye.w = pixel angle
     float4 eye0, sun;                  // sun.w = cos of its radius
-    float4 door, door0;                // hinge x, y, angle, share open
+    float4 doors[8], doors0[8];        // hinge x, y, how far it is turned from where the scene has it; now and last frame
     float4 feet[2];                    // where he treads
     float2 jitter; uint2 size, outs;
     float t, t0, ev, indoors, haze, sunvis, fade, step;

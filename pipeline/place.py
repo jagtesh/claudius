@@ -6,13 +6,19 @@ f = lambda x: repr(round(float(x), 6))+'f'; f2 = lambda v: f'float2({f(v[0])}, {
 def opening(o):
     if 'u' in o: return o
     n = np.array(o.get('normal', [0, 1, 0]), float); n /= np.linalg.norm(n); up = np.array([0, 0, 1.] if abs(n[2]) < .9 else [0, 1., 0]); u = np.cross(n, up); u /= np.linalg.norm(u); v = np.cross(u, n); return dict(center=o['center'], normal=n.tolist(), u=(u*o['half'][0]).tolist(), v=(v*o['half'][1]).tolist())
-O = [opening(o) for o in (G['opening'] or D.get('openings', []))] if G['room'] else []; R = G['room']; sun = D.get('sun') or dict(dir=[0, 0, 1], e=0, col=[1, 1, 1], angle=.0093); glow = G['outside']['glow'] or [x*.6 for x in sky]
+R = G['room']; O = [opening(o) for o in (G['opening'] or D.get('openings', []))] if R else []
+for o in O:        # the room it lights: the one just inside of it
+    q = np.array(o['center'])-np.array(o['normal'])*.15; o['room'] = next((i for i, r in enumerate(R) if (q > r['min']).all() and (q < r['max']).all()), -1)
+    if o['room'] < 0: print('!! no room lies behind the opening at', [round(x, 2) for x in o['center']], '- it is not used')
+O = [o for o in O if o['room'] >= 0]
+sun = D.get('sun') or dict(dir=[0, 0, 1], e=0, col=[1, 1, 1], angle=.0093); glow = G['outside']['glow'] or [x*.6 for x in sky]
 if not G['room'] and D.get('openings'): print('!! the scene has light portals but game.toml has no [[room]]: they are not used')
-L = ['// Made by pipeline/place.py from game.toml. Do not edit.', '#pragma once', f'constant float3 SUN_E = {f3([c*sun["e"] for c in sun["col"]])};                 // on a surface facing it',
+unit = lambda v: (np.array(v)/np.linalg.norm(v)).tolist()
+L = ['// Made by pipeline/place.py from game.toml. Do not edit.', '#pragma once', f'constant float3 SUN_E = {f3([c*sun["e"] for c in sun["col"]])};                 // on a surface facing it', f'constant float SUN_ANGLE = {f(sun["angle"])};',
      f'#define ROOMS {len(R)}', f'#define OPENINGS {len(O)}', f'constant float OUT_AIR = {f(G["outside"]["air"])}; constant float3 OUT_GLOW = {f3(glow)};', f'constant float2 WIND = {f2(G["wind"]["direction"])}; constant float WINDY = {f(G["wind"]["strength"])};', f'constant float3 ROOM_WHITE = {f3(R[0]["white"] if R else [1, 1, 1])};',
-     'struct Room { float3 lo, hi; float air; float3 glow; }; struct Opening { float3 c, u, v, n; };']
-if R: L.append(f'constant Room RM[{len(R)}] = {{ '+', '.join(f'{{ {f3(r["min"])}, {f3(r["max"])}, {f(r["air"])}, {f3(r["glow"] or [x*.04 for x in glow])} }}' for r in R)+' };')
-if O: L.append(f'constant Opening PO[{len(O)}] = {{ '+', '.join(f'{{ {f3(o["center"])}, {f3(o["u"])}, {f3(o["v"])}, {f3(o["normal"])} }}' for o in O)+' };')
+     'struct Room { float3 lo, hi; float air; float3 glow; int openings; }; struct Opening { float3 c, u, v, n; float2 h; int room; };']
+if R: L.append(f'constant Room RM[{len(R)}] = {{ '+', '.join(f'{{ {f3(r["min"])}, {f3(r["max"])}, {f(r["air"])}, {f3(r["glow"] or [x*.04 for x in glow])}, {sum(o["room"] == i for o in O)} }}' for i, r in enumerate(R))+' };')
+if O: L.append(f'constant Opening PO[{len(O)}] = {{ '+', '.join(f'{{ {f3(o["center"])}, {f3(unit(o["u"]))}, {f3(unit(o["v"]))}, {f3(o["normal"])}, {f2([np.linalg.norm(o["u"]), np.linalg.norm(o["v"])])}, {o["room"]} }}' for o in O)+' };')
 t = '\n'.join(L)+'\n'; p = BUILD+'/place.h'
 if not os.path.exists(p) or open(p).read() != t: open(p, 'w').write(t)
 c = D.get('camera'); st = dict(G['start'])
@@ -23,5 +29,5 @@ if 'seat' in st:
 elif 'at' not in st:
     if not c: raise SystemExit('[start] needs at = [x, y]: the scene has no camera to start from')
     st.update(at=c['at'][:2], facing=math.degrees(math.atan2(-c['forward'][0], c['forward'][1])))
-json.dump(dict(title=G['title'], id=G['id'], hello=G['hello'], start=dict(dict(facing=0, pitch=0, seat=None), **st), player=G['player'], seats=G['seat'], doors=[{k: v for k, v in d.items() if k != 'parts'} for d in G['door']], rooms=[dict(min=r['min'], max=r['max'], exposure=r['exposure']) for r in R], outside=dict(exposure=G['outside']['exposure']), sun=sun['dir'], sun_angle=sun['angle'],
+json.dump(dict(title=G['title'], id=G['id'], hello=G['hello'], start=dict(dict(facing=0, pitch=0, seat=None), **st), player=G['player'], seats=G['seat'], doors=[{k: v for k, v in d.items() if k != 'parts'} for d in G['door']], rooms=[dict(min=r['min'], max=r['max'], exposure=r['exposure']) for r in R], outside=dict(exposure=G['outside']['exposure']), openings=[dict(center=o['center'], u=o['u'], v=o['v']) for o in O], sun=sun['dir'], sun_angle=sun['angle'],
     sound=G['sound'], views=[dict(dict(fov=78, doors=0, seated=False), **v) for v in G['view']], checks=G['check'], joints=json.load(open(OUT+'/scene.json')).get('joints', {})), open(OUT+'/level.json', 'w'), indent=1); print('level.json,', len(R), 'rooms,', len(O), 'openings, sun', [round(x*sun['e'], 1) for x in sun['col']])

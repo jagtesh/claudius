@@ -1,5 +1,6 @@
 // The light. Every pixel follows real rays: to the surface he sees, to the sun, and on to what lights it from around.
 #include "shared.h"
+#include "place.h"
 #include "materials.h"
 using namespace metal::raytracing;
 #define PI 3.14159265f
@@ -17,7 +18,6 @@ static inline float2 rnd2(thread uint& s) { float a = rnd(s); return float2(a, r
 static inline void frame3(float3 n, thread float3& t, thread float3& b) { float s = n.z >= 0 ? 1.f : -1.f, a = -1.f / (s + n.z), c = n.x * n.y * a; t = float3(1 + s * n.x * n.x * a, s * c, -s * n.x); b = float3(c, s + n.y * n.y * a, -n.y); }
 static inline float3 cosdir(float3 n, float2 u) { float r = sqrt(u.x), p = 2 * PI * u.y; float3 t, b; frame3(n, t, b); return normalize(t * (r * cos(p)) + b * (r * sin(p)) + n * sqrt(max(1 - u.x, 0.f))); }
 static inline float3 sundir(constant Uni& U, float2 u) { float c = mix(1.f, U.sun.w, u.x), s = sqrt(max(1 - c * c, 0.f)), p = 2 * PI * u.y; float3 t, b; frame3(U.sun.xyz, t, b); return t * (s * cos(p)) + b * (s * sin(p)) + U.sun.xyz * c; }
-constant float3 SUN_E = float3(1.f, .905f, .77f) * 60.f;                 // on a surface facing it
 static inline float3 skyc(constant Res& R, float3 d, float lod) { return R.sky.sample(sSky, float2(.5f + atan2(d.x, d.y) * (.5f / PI), acos(clamp(d.z, -1.f, 1.f)) / PI), level(lod)).rgb; }
 static inline float3 octn(short2 q) { float2 p = float2(q) / 32767.f; float3 n = float3(p, 1 - fabs(p.x) - fabs(p.y)); if (n.z < 0) n.xy = (1 - fabs(n.yx)) * select(float2(-1), float2(1), n.xy >= 0); return n; }
 static inline float3 away(float3 p, float3 n) { return p + n * (2e-5f + 1e-6f * max3(fabs(p.x), fabs(p.y), fabs(p.z))); }
@@ -58,13 +58,25 @@ static inline uint ckey(float3 p, float3 n, float3 eye, uint what, thread uint& 
 static inline uint cfind(constant Res& R, float3 p, float3 n, float3 eye, uint what, bool make) { uint s, k = ckey(p, n, eye, what, s); for (uint i = 0; i < 8; i++) { uint j = (s + i) & (CN - 1); uint v = atomic_load_explicit(&R.keys[j], memory_order_relaxed); if (v == k) return j; if (v == 0) { if (!make) return HUGE_OFF; uint e = 0; if (atomic_compare_exchange_weak_explicit(&R.keys[j], &e, k, memory_order_relaxed, memory_order_relaxed) || e == k) return j; } } return HUGE_OFF; }
 static inline float4 cread(constant Res& R, constant Uni& U, float3 p, float3 n, thread uint& seed, uint what = 0) { if (!U.cacheOn) return 0; float s = .07f * max(distance(p, U.eye.xyz) * .5f, 1.f) * (what == 2 ? 4 : 1); float3 j = float3(rnd(seed), rnd(seed), rnd(seed)) - .5f; j -= n * dot(j, n); uint i = cfind(R, p + j * s + n * .01f, n, U.eye.xyz, what, false); return i == HUGE_OFF ? float4(0) : R.cache[i]; }
 static inline void cwrite(constant Res& R, constant Uni& U, float3 p, float3 n, float3 v, uint what = 0) { uint i = cfind(R, p + n * .01f, n, U.eye.xyz, what, true); if (i == HUGE_OFF) return; uint3 q = uint3(min(v, 200.f) * 2048.f + .5f); for (uint k = 0; k < 3; k++) atomic_fetch_add_explicit(&R.acc[i * 4 + k], q[k], memory_order_relaxed); atomic_fetch_add_explicit(&R.acc[i * 4 + 3], 1, memory_order_relaxed); }
-// ---- in the room most light comes through three openings, so half of the rays are aimed at them
-struct Portal { float3 c; float2 h; }; constant Portal PO[3] = { { float3(0, -.005f, 1.015f), float2(.455f, 1.015f) }, { float3(3.05f, -.005f, 1.565f), float2(.6f, .485f) }, { float3(-2.3f, -.005f, 1.335f), float2(.85f, .715f) } };
-static inline bool inside(float3 p) { return p.y < -.02f && p.y > -8.4f && p.x > -3.7f && p.x < 4.5f && p.z < 2.6f; }
-static inline float ppdf(float3 p, float3 d) { if (d.y < 1e-3f) return 0; float t = (-.005f - p.y) / d.y; float3 q = p + d * t; float s = 0, W = 0; for (int i = 0; i < 3; i++) { float A = 4 * PO[i].h.x * PO[i].h.y; float3 v = PO[i].c - p; float w = A * max(v.y, .02f) / pow(max(length_squared(v), .05f), 1.5f); W += w; if (fabs(q.x - PO[i].c.x) < PO[i].h.x && fabs(q.z - PO[i].c.z) < PO[i].h.y) s += w * t * t / (A * d.y); } return W > 0 ? s / W : 0; }
-static inline float3 pdir(float3 p, thread uint& s) { float w[3], W = 0; for (int i = 0; i < 3; i++) { float A = 4 * PO[i].h.x * PO[i].h.y; float3 v = PO[i].c - p; w[i] = A * max(v.y, .02f) / pow(max(length_squared(v), .05f), 1.5f); W += w[i]; } float u = rnd(s) * W; int i = u < w[0] ? 0 : u < w[0] + w[1] ? 1 : 2; float2 r = rnd2(s) * 2 - 1; return normalize(PO[i].c + float3(r.x * PO[i].h.x, 0, r.y * PO[i].h.y) - p); }
+// ---- rooms. In one most light comes through its openings, so half of the rays are aimed at them
+#if ROOMS
+static inline int roomof(float3 p) { for (int i = 0; i < ROOMS; i++) if (all(p > RM[i].lo) && all(p < RM[i].hi)) return i; return -1; }
+static inline float airof(int r) { return r < 0 ? OUT_AIR : RM[r].air; } static inline float3 glowof(int r) { return RM[r].glow; }
+/// how far from the nearest house, for the wind
+static inline float open_(float2 p) { float d = 1e9f; for (int i = 0; i < ROOMS; i++) d = min(d, length(max(max(RM[i].lo.xy - p, p - RM[i].hi.xy), 0.f))); return d; }
+#else
+static inline int roomof(float3) { return -1; } static inline float airof(int) { return OUT_AIR; } static inline float3 glowof(int) { return OUT_GLOW; } static inline float open_(float2) { return 1e9f; }
+#endif
+#if OPENINGS
+static inline bool aimed(int r) { return r >= 0 && RM[r].openings > 0; }
+static inline float pull(int i, float3 p) { float3 v = PO[i].c - p; return 4 * PO[i].h.x * PO[i].h.y * max(dot(v, PO[i].n), .02f) / pow(max(length_squared(v), .05f), 1.5f); }
+static inline float ppdf(int r, float3 p, float3 d) { float s = 0, W = 0; for (int i = 0; i < OPENINGS; i++) { if (PO[i].room != r) continue; float w = pull(i, p), c = dot(d, PO[i].n); W += w; if (c < 1e-3f) continue; float t = dot(PO[i].c - p, PO[i].n) / c; float3 q = p + d * t - PO[i].c; if (t > 0 && fabs(dot(q, PO[i].u)) < PO[i].h.x && fabs(dot(q, PO[i].v)) < PO[i].h.y) s += w * t * t / (4 * PO[i].h.x * PO[i].h.y * c); } return W > 0 ? s / W : 0; }
+static inline float3 pdir(int r, float3 p, thread uint& s) { float W = 0; for (int i = 0; i < OPENINGS; i++) if (PO[i].room == r) W += pull(i, p); float u = rnd(s) * W; int k = 0; for (int i = 0; i < OPENINGS; i++) if (PO[i].room == r) { k = i; u -= pull(i, p); if (u < 0) break; } float2 q = rnd2(s) * 2 - 1; return normalize(PO[k].c + PO[k].u * (q.x * PO[k].h.x) + PO[k].v * (q.y * PO[k].h.y) - p); }
+#else
+static inline bool aimed(int) { return false; } static inline float ppdf(int, float3, float3) { return 0; } static inline float3 pdir(int, float3, thread uint&) { return float3(0, 0, 1); }
+#endif
 /// a direction for soft light on n, and what its sample is worth (cosine / pi / density)
-static inline float3 softdir(float3 p, float3 n, thread uint& s, thread float& w) { if (!inside(p)) { w = 1; return cosdir(n, rnd2(s)); } float3 d = rnd(s) < .5f ? cosdir(n, rnd2(s)) : pdir(p, s); float c = dot(n, d); if (c <= 0) { w = 0; return d; } float pd = .5f * c / PI + .5f * ppdf(p, d); w = c / PI / pd; return d; }
+static inline float3 softdir(float3 p, float3 n, thread uint& s, thread float& w) { int r = roomof(p); if (!aimed(r)) { w = 1; return cosdir(n, rnd2(s)); } float3 d = rnd(s) < .5f ? cosdir(n, rnd2(s)) : pdir(r, p, s); float c = dot(n, d); if (c <= 0) { w = 0; return d; } float pd = .5f * c / PI + .5f * ppdf(r, p, d); w = c / PI / pd; return d; }
 // ---- reflections
 static inline float D_ggx(float a, float nh) { float q = nh * nh * (a * a - 1) + 1; return a * a / (PI * q * q); }
 static inline float G1(float a, float c) { return 2 * c / (c + sqrt(a * a + (1 - a * a) * c * c)); }
@@ -78,7 +90,7 @@ static float3 faceof(constant Res& R, uint iid, uint prim, float3 d) { device co
     G = normalize(G); return dot(G, d) > 0 ? -G : G; }
 static inline float3 albedo(thread const Mat& m) { return m.diff + (m.specw > 0 ? m.F0 * .8f : float3(0)); }
 static inline float3 sunlit(thread const Scene& S, constant Uni& U, thread const Hit& h, thread const Mat& m, float3 al, thread uint& seed) { float3 l = sundir(U, rnd2(seed)); float c = dot(m.N, l), cg = dot(h.Ng, l); float3 f = c > 0 && cg > 0 ? al * c : (cg < 0 ? m.lucent * max(-c, 0.f) : float3(0)); return any(f > 0.f) ? f / PI * SUN_E * reach(S, leave(h, cg > 0 ? h.Ng : -h.Ng, l), l, 1e4f, seed) : float3(0); }
-static inline float3 guess(float3 p, float3 n) { return inside(p) ? float3(.05f, .045f, .036f) : float3(1.1f, 1.2f, 1.4f) * (.6f + .4f * n.z); }
+static inline float3 guess(float3 p, float3 n) { int r = roomof(p); return r >= 0 ? glowof(r) : OUT_GLOW * (.6f + .4f * n.z); }
 /// soft: the ray only gathers light for a dull surface, so what was found there before is good enough most of the time
 static float3 leaving(thread const Scene& S, constant Res& R, constant Uni& U, float3 o, float3 d, float cone, uint mask, thread uint& seed, uint soft, thread float& dist, thread float3& alb) {
     alb = 1; Pay p; p.thr = 1; p.seed = pcg(seed); p.mode = 1; Got g = shoot(S, o, d, 1e4f, mask, p); if (g.type == intersection_type::none) { dist = 1e4f; return p.thr * min(skyc(R, d, 2), 60.f); }
@@ -91,11 +103,11 @@ static float3 leaving(thread const Scene& S, constant Res& R, constant Uni& U, f
     if (e.w == 0) e.rgb = guess(h.P, h.Ng); if (e2.w == 0) e2.rgb = e.rgb; L += al * e.rgb + m.lucent * e2.rgb; if (soft && U.cacheOn) { cwrite(R, U, h.P, h.Ng, L, 1); cwrite(R, U, h.P, h.Ng, L, 2); } return p.thr * L; }
 // ---- moving things: wind in grass and leaves, the door, the man's feet
 static float gust(float t) { float g = .205f + sin(t * .71f + .6f) * .05f + sin(t * 1.37f + 2.1f) * .036f + sin(t * 3.1f + .4f) * .02f + sin(t * 5.3f + 1.9f) * .011f, h = 0; float c = floor(t / 7.f); for (float i = c - 1; i <= c + 1; i++) { float t0 = (i + .2f + .6f * hf1(i)) * 7.f, a = hf2(i, 3); a = a * a * .42f - .06f; float u = t - t0, q = u < 0 ? u : u / 1.8f; h += a * exp(-q * q); } return clamp(g + h * (1 + .11f * sin(t * 4.1f + 1) + .06f * sin(t * 7.3f + 2.2f)), .03f, 1.f); }
-static float windat(float t, float2 p) { float a = p.x * .94f - p.y * .34f + 4, c = p.x * .34f + p.y * .94f, lt = a / 3.6f + sin(c * .62f + .5f) * .18f + sin(c * 1.37f + 2) * .08f, m = a - t * 3.6f, e = sin(m * 1.1f + c * .7f + t * .3f) * .1f + sin(m * 2.3f - c * 1.6f + t * .5f + 1) * .07f, s = saturate(p.y * .25f); s = s * s * (3 - 2 * s) * .45f + .55f; return clamp(gust(t - lt) * (e + .95f) * s, .02f, 1.f); }
-static float2 winddir(float t, float2 p) { float v = sin(t * .53f + p.x * .21f + .4f) * .16f + sin(t * 1.21f - p.y * .33f + 2) * .1f, c = 1 - v * v * .5f; return float2(c * .94f + v * .34f, -c * .34f + v * .94f); }
-static void pose(Base b, Mesh me, constant Uni& U, float t, float4 door, thread float4* M, bool treads) {
+static float windat(float t, float2 p) { float a = dot(p, WIND) + 4, c = p.y * WIND.x - p.x * WIND.y, lt = a / 3.6f + sin(c * .62f + .5f) * .18f + sin(c * 1.37f + 2) * .08f, m = a - t * 3.6f, e = sin(m * 1.1f + c * .7f + t * .3f) * .1f + sin(m * 2.3f - c * 1.6f + t * .5f + 1) * .07f, s = saturate(open_(p) * .25f); s = s * s * (3 - 2 * s) * .45f + .55f; return clamp(gust(t - lt) * (e + .95f) * s * WINDY, .02f, 1.f); }
+static float2 winddir(float t, float2 p) { float v = sin(t * .53f + p.x * .21f + .4f) * .16f + sin(t * 1.21f - p.y * .33f + 2) * .1f, c = 1 - v * v * .5f; return WIND * c + float2(-WIND.y, WIND.x) * v; }
+static void pose(Base b, Mesh me, constant Uni& U, float t, constant float4* doors, thread float4* M, bool treads) {
     M[0] = b.m[0]; M[1] = b.m[1]; M[2] = b.m[2]; float3 o = float3(M[0].w, M[1].w, M[2].w); float ph = b.rnd * 6.283f;
-    if (b.group == 1) { float a = door.z, c = cos(a), s = sin(a); float4 X = M[0], Y = M[1]; X.w -= door.x; Y.w -= door.y; M[0] = X * c - Y * s; M[1] = X * s + Y * c; M[0].w += door.x; M[1].w += door.y; return; }
+    if (b.group > 0) { float4 door = doors[b.group - 1]; float a = door.z, c = cos(a), s = sin(a); float4 X = M[0], Y = M[1]; X.w -= door.x; Y.w -= door.y; M[0] = X * c - Y * s; M[1] = X * s + Y * c; M[0].w += door.x; M[1].w += door.y; return; }
     if (b.kind == 1 || b.kind == 3 || b.kind == 5) { float z0 = o.z; if (b.kind == 3) { float3 q = (me.bb0.xyz + me.bb1.xyz) * .5f; o.x = dot(M[0], float4(q, 1)); o.y = dot(M[1], float4(q, 1)); z0 = min(dot(M[2], float4(me.bb0.xyz, 1)), dot(M[2], float4(me.bb1.xyz, 1))); } if (b.kind == 5) z0 = 0;
         float w = windat(t, o.xy); float2 d = winddir(t, o.xy); float l = pow(w, 1.6f), f = (1.6f + .8f * b.rnd) * 6.283f; float2 S; float sq = 1;
         if (b.kind == 1) { S = d * (l * .30f * (.85f + .3f * sin(ph * 3))) + float2(sin(t * f + ph), .55f * cos(t * f * .83f + ph * 1.7f)) * w * .06f; if (treads) for (int i = 0; i < 2; i++) { float2 q = o.xy - U.feet[i].xy; float r = length(q), k = (1 - smoothstep(.05f, .15f, r)) * (1 - smoothstep(.03f, .10f, U.feet[i].z - o.z)); S = mix(S, q / max(r, .01f) * 1.1f, k); sq = min(sq, 1 - .72f * k); } }
@@ -108,7 +120,7 @@ static void pose(Base b, Mesh me, constant Uni& U, float t, float4 door, thread 
 }
 kernel void animate(constant Uni& U [[buffer(0)]], device const Base* B [[buffer(1)]], device const Mesh* me [[buffer(2)]], device Inst* I [[buffer(3)]], device IDesc* D [[buffer(4)]], uint i [[thread_position_in_grid]]) {
     Base b = B[i]; float4 M[3], Q[3]; device Inst& o = I[i]; if (b.kind == 9) { M[0] = float4(1, 0, 0, 0); M[1] = float4(0, 1, 0, 0); M[2] = float4(0, 0, 1, 0); for (int k = 0; k < 3; k++) Q[k] = M[k]; }
-    else { pose(b, me[b.mesh], U, U.t, U.door, M, true); if (b.kind == 1 && !U.reset) { Q[0] = o.m[0]; Q[1] = o.m[1]; Q[2] = o.m[2]; } else pose(b, me[b.mesh], U, U.t0, U.door0, Q, false); }
+    else { pose(b, me[b.mesh], U, U.t, U.doors, M, true); if (b.kind == 1 && !U.reset) { Q[0] = o.m[0]; Q[1] = o.m[1]; Q[2] = o.m[2]; } else pose(b, me[b.mesh], U, U.t0, U.doors0, Q, false); }
     float3 a = M[0].xyz, bb = M[1].xyz, c = M[2].xyz; float det = dot(a, cross(bb, c)); float id = det != 0 ? 1 / det : 0; float3 r0 = cross(bb, c) * id, r1 = cross(c, a) * id, r2 = cross(a, bb) * id;   // columns of the inverse
     for (int k = 0; k < 3; k++) { o.m[k] = M[k]; o.prev[k] = Q[k]; } o.inv[0] = float4(r0.x, r1.x, r2.x, 0); o.inv[1] = float4(r0.y, r1.y, r2.y, 0); o.inv[2] = float4(r0.z, r1.z, r2.z, 0);
     o.col = b.col; o.tint = b.tint; o.age = b.age; o.glow = b.glow; o.rnd = b.rnd; o.mesh = b.mesh; o.mask = b.mask; o.kind = b.kind; o.group = b.group; o.pad = b.pad;
@@ -121,8 +133,8 @@ kernel void settle(constant Uni& U [[buffer(0)]], constant Res& R [[buffer(1)]],
 // ---- dusty air: how much sun each bit of it catches
 constant uint3 FR = uint3(160, 100, 96); static inline float fz(float s) { return .15f * (exp2(s * 7.f) - 1.f); } static inline float fzi(float d) { return log2(d / .15f + 1.f) / 7.f; }
 kernel void air(constant Uni& U [[buffer(0)]], constant Res& R [[buffer(1)]], instance_acceleration_structure as [[buffer(2)]], Ift ift [[buffer(3)]], texture3d<float, access::sample> old [[texture(0)]], texture3d<float, access::write> now [[texture(1)]], uint3 id [[thread_position_in_grid]]) {
-    Scene S{as, ift}; uint seed = hash4(id.x, id.y, id.z, U.frame); float3 j = float3(rnd(seed), rnd(seed), rnd(seed)); float3 u = (float3(id) + j) / float3(FR); float3 d = U.fwd.xyz + U.right.xyz * (u.x * 2 - 1) + U.up.xyz * (1 - u.y * 2); float z = fz(u.z); float3 p = U.eye.xyz + d * z; bool in = inside(p); float den = (in ? .021f : .0016f) * U.haze * (in ? .75f + .5f * noise3(p + float3(0, U.t * .03f, U.t * .02f), 2.2f, 2, .5f, 2, 0) : 1.f);
-    float3 V = normalize(d); float mu = dot(V, U.sun.xyz), g = .62f; float ph = .75f * (1 - g * g) / (4 * PI * pow(1 + g * g - 2 * g * mu, 1.5f)) + .25f / (4 * PI); float3 l = sundir(U, rnd2(seed)); float3 L = SUN_E * ph * reach(S, p, l, 1e4f, seed); float4 e = cread(R, U, p, float3(0, 0, 1), seed); L += e.w > 0 ? e.rgb * .5f : (in ? float3(.05f, .045f, .036f) : float3(1.f, 1.15f, 1.4f) * 1.6f) * .5f;
+    Scene S{as, ift}; uint seed = hash4(id.x, id.y, id.z, U.frame); float3 j = float3(rnd(seed), rnd(seed), rnd(seed)); float3 u = (float3(id) + j) / float3(FR); float3 d = U.fwd.xyz + U.right.xyz * (u.x * 2 - 1) + U.up.xyz * (1 - u.y * 2); float z = fz(u.z); float3 p = U.eye.xyz + d * z; int rm = roomof(p); bool in = rm >= 0; float den = airof(rm) * U.haze * (in ? .75f + .5f * noise3(p + float3(0, U.t * .03f, U.t * .02f), 2.2f, 2, .5f, 2, 0) : 1.f);
+    float3 V = normalize(d); float mu = dot(V, U.sun.xyz), g = .62f; float ph = .75f * (1 - g * g) / (4 * PI * pow(1 + g * g - 2 * g * mu, 1.5f)) + .25f / (4 * PI); float3 l = sundir(U, rnd2(seed)); float3 L = SUN_E * ph * reach(S, p, l, 1e4f, seed); float4 e = cread(R, U, p, float3(0, 0, 1), seed); L += e.w > 0 ? e.rgb * .5f : (in ? glowof(rm) : OUT_GLOW * 1.5f) * .5f;
     float4 c = float4(L * den, den); float3 uc = (float3(id) + .5f) / float3(FR); float3 pc = U.eye.xyz + (U.fwd.xyz + U.right.xyz * (uc.x * 2 - 1) + U.up.xyz * (1 - uc.y * 2)) * fz(uc.z); float4 q = U.vp0 * float4(pc, 1); float3 uo = float3(q.x / q.w * .5f + .5f, .5f - q.y / q.w * .5f, fzi(q.w)); if (!U.reset && q.w > 0 && all(uo > 0) && all(uo < 1)) { constexpr sampler s3(filter::linear, address::clamp_to_edge); c = mix(old.sample(s3, uo), c, .07f); } now.write(c, id); }
 kernel void airsum(constant Uni& U [[buffer(0)]], texture3d<float, access::read> a [[texture(0)]], texture3d<float, access::write> o [[texture(1)]], uint2 id [[thread_position_in_grid]]) { float2 u = (float2(id) + .5f) / float2(FR.xy); float len = length(U.fwd.xyz + U.right.xyz * (u.x * 2 - 1) + U.up.xyz * (1 - u.y * 2)); float3 L = 0; float T = 1; for (uint z = 0; z < FR.z; z++) { float4 c = a.read(uint3(id, z)); float s = (fz((z + 1.f) / FR.z) - fz(float(z) / FR.z)) * len, k = exp(-c.a * s); L += T * c.rgb * (c.a > 1e-7f ? (1 - k) / c.a : s); T *= k; o.write(float4(L, T), uint3(id, z)); } }
 // ---- the picture
@@ -157,13 +169,13 @@ kernel void paint(constant Uni& U [[buffer(0)]], constant Res& R [[buffer(1)]], 
             float3 A = 0; if (any(f > 0.f)) { float hd; float3 v = reachd(S, leave(h, cg > 0 ? h.Ng : -h.Ng, l), l, 1e4f, seed, hd); sunc += thr * f * SUN_E / U.spp; vis += v / U.spp; pen = max(pen, hd); face = fabs(cg); dir += lumi(v) * max(cg, 0.f); }
             L += thr * A / float(U.spp);
         }
-        if (U.debug == 1) { L = dir * 60 / PI / U.spp * .5f; gD = .5f; gS = 0; sunc = 0; kd = kd.x + kd.y + kd.z > 0 ? .5f : 0.f; kt = lumi(kt) > 0 ? .5f : 0.f; ks = 0; } if (U.debug == 3) { L = (N * .5f + .5f) * .4f; sunc = 0; kd = kt = ks = 0; } if (U.debug == 4) { L = m.diff + m.lucent + m.F0; sunc = 0; kd = kt = ks = 0; }
+        if (U.debug == 1) { L = dir * SUN_E.x / PI / U.spp * .5f; gD = .5f; gS = 0; sunc = 0; kd = kd.x + kd.y + kd.z > 0 ? .5f : 0.f; kt = lumi(kt) > 0 ? .5f : 0.f; ks = 0; } if (U.debug == 3) { L = (N * .5f + .5f) * .4f; sunc = 0; kd = kt = ks = 0; } if (U.debug == 4) { L = m.diff + m.lucent + m.F0; sunc = 0; kd = kt = ks = 0; }
     } else { float3 k = min(skyc(R, d, 0), 400.f); { float4 q1 = U.vp0 * float4(d, 0), q2 = U.vp * float4(d, 0); mv = (q1.xy / q1.w - q2.xy / q2.w) * float2(.5f, -.5f) * float2(U.size); } L += thr * k; gD = 1; gS = 0; }
     { float zz = found || !first ? dot(h.P - U.eye.xyz, U.fwd.xyz) : 1e3f; float2 u = (float2(id) + .5f) / float2(U.size); constexpr sampler s3(filter::linear, address::clamp_to_edge); float4 a = airv.sample(s3, float3(u, clamp(fzi(max(zz, 0.f)), 0.f, 1.f) - .5f / FR.z)); if (U.debug == 0 || U.debug == 2) { L = L * a.a + a.rgb; sunc *= a.a; Lr *= a.a; kd *= a.a; kt *= a.a; ks *= a.a; } }
     gD = gD * thr + gM; gS *= thr; if (best > 0 && lumi(Lr) > 1.5f * lumi(L - Lr + sunc * vis)) { float4 q1 = U.vp0 * float4(Pv, 1), q2 = U.vp * float4(Pv, 1); mv = (q1.xy / q1.w - q2.xy / q2.w) * float2(.5f, -.5f) * float2(U.size); dep = q2.z / q2.w; gN = Nv; gR = .05f; gS = 0; }
     if (!all(isfinite(L))) L = 0; tcol.write(float4(min(L, 400.f), 1), id); tdep.write(dep, id); tmot.write(float4(mv, 0, 0), id); tdal.write(float4(saturate(gD), 1), id); tsal.write(float4(saturate(gS), 1), id); tnrm.write(float4(gN, 0), id); trou.write(gR, id); 
     if (mine) jobs[gb.y * ((U.size.x + st - 1) / st) + gb.x] = job; tkd.write(float4(kd, 1), id); tkt.write(float4(kt, 1), id); tks.write(float4(ks, 1), id);
-    tsun.write(float4(min(sunc, 400.f), face), id); tvis.write(float4(vis, pen * .0093f / max(U.eye.w * 1.5f * trav, 1e-5f)), id); }
+    tsun.write(float4(min(sunc, 400.f), face), id); tvis.write(float4(vis, pen * SUN_ANGLE / max(U.eye.w * 1.5f * trav, 1e-5f)), id); }
 // light from everywhere but the sun: one ray from one place in each block, chosen by how its surface scatters
 kernel void bounce(constant Uni& U [[buffer(0)]], constant Res& R [[buffer(1)]], instance_acceleration_structure as [[buffer(2)]], Ift ift [[buffer(3)]], device const Job* jobs [[buffer(4)]], texture2d<float, access::write> tD [[texture(0)]], texture2d<float, access::write> tT [[texture(1)]], texture2d<float, access::write> tS [[texture(2)]], texture2d<float, access::write> tE [[texture(3)]], texture2d<float, access::write> tF [[texture(4)]], uint2 id [[thread_position_in_grid]], uint2 sz [[threads_per_grid]]) {
     Scene S{as, ift}; Job j = jobs[id.y * sz.x + id.x]; float3 D = 0, T = 0, Sp = 0, E = 0, F = 0; float sh = 0;

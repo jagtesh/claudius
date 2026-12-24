@@ -1,5 +1,6 @@
 // The film's "eye": glare inside the eyeball, adaptation per region, cone response. After source/post/eye.py.
 #include "shared.h"
+#include "place.h"
 constexpr sampler sL(filter::linear, mip_filter::nearest, address::clamp_to_edge);
 static inline float lu(float3 c) { return dot(c, float3(.2126f, .7152f, .0722f)); }
 static inline float ss(float a, float b, float x) { float t = saturate((x - a) / (b - a)); return t * t * (3 - 2 * t); }
@@ -16,12 +17,12 @@ fragment float4 develop(V i [[stage_in]], constant Uni& U [[buffer(0)]], texture
     if (U.debug >= 1) { float3 c = U.debug == 2 ? tone(img.sample(sL, i.uv, level(0)).rgb * exp2(U.ev), 0) : pow(saturate(img.sample(sL, i.uv, level(0)).rgb * (U.debug == 1 ? exp2(U.ev) * 1.2f : 2.5f)), 1 / 2.2f); return float4(pow(saturate(c), 2.2f), 1); }
     float3 c = max(img.sample(sL, i.uv, level(0)).rgb, 0.f), veil = gl.sample(sL, i.uv, level(0)).rgb * float3(1.05f, 1, .93f); const float tot = .034f; c = min(c, 200.f) * (1 - tot) + veil * tot;
     float2 s = i.uv * 2 - 1; float3 d = normalize(U.fwd.xyz + U.right.xyz * s.x - U.up.xyz * s.y); float cs = dot(d, U.sun.xyz), th = acos(clamp(cs, -1.f, 1.f)) * 57.29578f;
-    { float front = ss(75, 48, acos(clamp(dot(normalize(U.fwd.xyz), U.sun.xyz), -1.f, 1.f)) * 57.29578f); if (front > 0 && U.sunvis > .002f) { float u = max(th, .3f), n = 2.6f / pow(u + .25f, 3.f) + 5 / ((u + .4f) * (u + .4f)) + .12f / u; u = sqrt(th * th + 49); float w = 2.6f / pow(u + .25f, 3.f) + 5 / ((u + .4f) * (u + .4f)) + .12f / u; float g = (n - w) * .34f * U.sunvis + w * .34f * .55f * U.sunvis;
+    { float front = ss(75, 48, acos(clamp(dot(normalize(U.fwd.xyz), U.sun.xyz), -1.f, 1.f)) * 57.29578f); if (front > 0 && U.sunvis > .002f && SUN_E.x > 0) { float u = max(th, .3f), n = 2.6f / pow(u + .25f, 3.f) + 5 / ((u + .4f) * (u + .4f)) + .12f / u; u = sqrt(th * th + 49); float w = 2.6f / pow(u + .25f, 3.f) + 5 / ((u + .4f) * (u + .4f)) + .12f / u; float g = (n - w) * .34f * U.sunvis + w * .34f * .55f * U.sunvis;
             if (th < 8) { float3 r = normalize(U.right.xyz), up = normalize(U.up.xyz); float2 q = float2(dot(d - U.sun.xyz, r), dot(d - U.sun.xyz, up)) * 57.29578f; float cr = 0; for (int k = 0; k < 48; k++) { float a = 6.2831853f * fract(k * .61803f + .13f * hh(float2(k, 1), 0)), L = 1.6f + 3 * hh(float2(k, 2), 0), am = -log(max(hh(float2(k, 3), 0), .02f)) * 1.6f; float x = q.x * cos(a) + q.y * sin(a), y = q.y * cos(a) - q.x * sin(a); if (x > 0) cr += am * (1 + .35f * sin(.9f * U.t + k)) * exp(-.5f * y * y / ((.13f + .02f * x) * (.13f + .02f * x)) - x / (L * .62f)); } g += cr / (th + .75f) * (1 - ss(5.5f, 8, th)) * .085f * U.sunvis; }
-            c += g * front * float3(60, 54.3f, 46.2f) * float3(1.05f, 1, .93f); if (th < .5f) { float o = dep.sample(sL, i.uv, level(0)).r == 0 ? 1 : 0; c += o * smoothstep(.30f, .24f, th) * 40 * float3(1, .96f, .86f); } } }
+            c += g * front * SUN_E * float3(1.05f, 1, .93f); if (th < .5f) { float o = dep.sample(sL, i.uv, level(0)).r == 0 ? 1 : 0; c += o * smoothstep(.30f, .24f, th) * 40 * float3(1, .96f, .86f); } } }
     c *= exp2(U.ev); float ec = acos(clamp(dot(d, normalize(U.fwd.xyz)), -1.f, 1.f)) * 57.29578f; c *= exp2(-.05f * ss(20, 47, ec));
     float l = clamp(log2(max(lu(c), 1e-5f) / .18f), -10.f, 7.f); float2 ab = gd.sample(sL, i.uv, level(0)).xy; float b = ab.x * l + ab.y; float q = b - .4f * .8f * log(1 + exp((b - 1.35f) / .8f)); q = -(-q - .6f * .8f * log(1 + exp((-q - 1.7f) / .8f))); c *= exp2(q - b);
-    float3 ti = mix(float3(1), float3(1.33f, .945f, .57f), U.indoors); ti /= lu(ti); c *= exp(-.7f * log(ti) * (1 - ss(.1f, 1.9f, b)));
+    float3 ti = mix(float3(1), ROOM_WHITE, U.indoors); ti /= lu(ti); c *= exp(-.7f * log(ti) * (1 - ss(.1f, 1.9f, b)));
     float3 y = tone(c, 0); float Y = lu(y);
     { float2 t = 1 / float2(img.get_width(), img.get_height()); float a = 0; const float2 o[4] = { float2(1, 0), float2(-1, 0), float2(0, 1), float2(0, -1) }; float l0 = log2(max(lu(img.sample(sL, i.uv, level(0)).rgb), 1e-4f)); for (int k = 0; k < 4; k++) a += clamp(l0 - log2(max(lu(img.sample(sL, i.uv + o[k] * t, level(0)).rgb), 1e-4f)), -1.f, 1.f) * .25f; y += clamp(a * .10f * Y * (1 - Y) * 4, -.045f, .035f); }
     float n = hh(i.pos.xy, fract(U.t * 7.13f) * 91) + hh(i.pos.yx + 17, fract(U.t * 5.7f) * 73) - 1; y += n * .0032f * (.3f + 1.15f * exp(-pow((Y - .24f) / .26f, 2))); y = saturate(y) * U.fade; return float4(select(pow((y + .055f) / 1.055f, 2.4f), y / 12.92f, y <= .04045f), 1); }
